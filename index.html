@@ -103,7 +103,7 @@ h1{background-image:linear-gradient(90deg,var(--c),var(--c2),#fff,var(--c))}
 <div id="boot">
   <button id="go" type="button">WAKE<br>VINAY AI</button>
   <div id="bootlog" aria-live="polite"></div>
-  <p class="privacy">Questions you ask are sent to an AI service on Cloudflare. In Chrome, mic audio goes to Google for transcription. Camera video stays on your device. AI answers can be wrong.</p>
+  <p class="privacy">Questions you ask are sent to an AI service on Cloudflare. <b>The microphone stays on after you wake me</b> (tap 🎤 to stop), and Chrome sends its audio to Google for transcription. Camera video stays on your device. AI answers can be wrong.</p>
 </div>
 
 <div class="app">
@@ -112,7 +112,7 @@ h1{background-image:linear-gradient(90deg,var(--c),var(--c2),#fff,var(--c))}
     <div class="pill" id="state">standby</div>
     <div class="tools">
       <button type="button" id="cambtn" aria-pressed="false">📷 Camera</button>
-      <button type="button" id="talkbtn" aria-pressed="false">💬 Talk mode</button>
+      <button type="button" id="talkbtn" aria-pressed="false">🎙️ Always on</button>
       <button type="button" id="panelbtn" aria-pressed="false">📊 Panels</button>
       <button type="button" id="themebtn">🎨 Theme</button>
       <button type="button" id="soundbtn" aria-pressed="false">🔊 Sound</button>
@@ -170,7 +170,8 @@ let state = 'standby', muted = false, pendingSearch = null, talkMode = false, si
 let notes = store.get('vinay-notes', []);
 if (!Array.isArray(notes)) notes = [];
 
-function setState(s){ state = s; $('state').textContent = s; }
+let stateAt = 0;
+function setState(s){ state = s; stateAt = performance.now(); $('state').textContent = s; }
 
 /* ---------- activity log ---------- */
 function log(text){
@@ -223,7 +224,6 @@ function say(text, link){
     if (id !== speakId || !typed || !spoken || state !== 'speaking') return;
     setState('standby');
     words.at(-1)?.classList.remove('now');
-    if (talkMode && !dancing) doneTimer = setTimeout(() => { if (talkMode && state === 'standby' && !rec) listen(); }, 350);
   };
   const light = n => {
     while (i < Math.min(n, words.length)){
@@ -360,7 +360,8 @@ const commands = [
     say('Opening my eyes.'); startCamera();
   }],
   [/^(camera off|turn off (the )?camera)$/, () => { stopCamera(); say('Camera off.'); }],
-  [/^(stop listening|talk mode off|goodbye|bye)$/, () => { setTalk(false); say('Talk soon. Bye!'); }],
+  [/^(stop listening|mic off|talk mode off)$/, () => { toggleMic(false); say('Microphone off. Tap the mic when you want me.'); }],
+  [/^(goodbye|bye)$/, () => say('Talk soon. Bye!')],
   [/^reel( mode)?$/, () => { setReel(true); say('Reel mode. Press escape to exit, or space to talk.'); }],
   [/^(yes|yeah|yep|sure|do it)$/, () => {
     if (!pendingSearch) return say('Yes to what, exactly? I have nothing pending.');
@@ -464,7 +465,7 @@ async function askAI(question){
 function submit(text){
   text = text.trim().slice(0, 300);
   if (!text) return;
-  speakId++; clearInterval(typing); synth?.cancel(); dropMic(); forcedUntil = 0; lastActive = performance.now(); aiRun++; stopDance(false);
+  speakId++; clearInterval(typing); synth?.cancel(); dropMic(); forcedUntil = 0; lastActive = performance.now(); aiRun++; stopDance();
   $('you').textContent = '› ' + text;
   $('reply').textContent = '';
   log('YOU: ' + text);
@@ -491,65 +492,70 @@ function dropMic(){
   if (!r) return;
   r.dropped = true; micOff(); r.abort();
 }
-async function meter(){
-  try {
-    const stream = await navigator.mediaDevices.getUserMedia({audio:true});
-    if (!rec){ stream.getTracks().forEach(t => t.stop()); return; }
-    micStream = stream;
-    analyser = audio().createAnalyser();
-    analyser.fftSize = 128;
-    audio().createMediaStreamSource(stream).connect(analyser);
-  } catch {}
+function stopMeter(){ analyser = null; }
+function micFailed(error){
+  setTalk(false);
+  say({
+    'not-allowed':'Microphone access was refused. Allow it in the address bar, then tap the mic.',
+    'service-not-allowed':'This browser will not provide speech recognition. Please type instead.',
+    'network':'The speech service is unreachable. Try Google Chrome, or type instead.',
+    'audio-capture':'I cannot find a microphone.'
+  }[error] || 'The microphone could not start.');
 }
-function stopMeter(){
-  micStream?.getTracks().forEach(t => t.stop());
-  micStream = analyser = null;
-}
+let retryAt = 0, failures = 0;
 function listen(){
-  if (rec){ rec.stop(); return; }
-  stopDance(false);
-  if (!Recognition) { setTalk(false); return say('This browser has no speech recognition. Please type instead, or open me in Google Chrome.'); }
-  speakId++; aiRun++; clearInterval(typing); synth?.cancel();
+  if (rec || !talkMode) return;
   const r = new Recognition();
   r.lang = navigator.language?.startsWith('en') ? navigator.language : 'en-US';
   r.interimResults = true;
-  let final = '', error = '';
+  r.continuous = true;
+  let error = '';
   r.onresult = e => {
-    const text = [...e.results].map(x => x[0].transcript).join('');
+    if (r.dropped) return;
+    const result = e.results[e.results.length - 1], text = result[0].transcript.trim();
+    if (!text) return;
+    failures = 0; wordPulse = 1; lastActive = performance.now();
+    if (state === 'standby') setState('listening');
     $('you').textContent = '› ' + text;
-    if (e.results[e.results.length - 1].isFinal) final = text;
+    if (result.isFinal && text.length > 1){ dropMic(); submit(text); }
   };
   r.onerror = e => { error = e.error; };
   r.onend = () => {
-    if (r.dropped) return;
+    if (r.dropped) return;                       // we closed it on purpose
     micOff();
-    if (final){ silentRounds = 0; return submit(final); }
-    setState('standby');
-    if (talkMode && (!error || error === 'no-speech') && ++silentRounds < 5){
-      setTimeout(() => { if (talkMode && state === 'standby' && !rec) listen(); }, 300);
-      return;
+    if (state === 'listening') setState('standby');
+    if (['not-allowed','service-not-allowed','audio-capture'].includes(error)) return micFailed(error);
+    if (error && error !== 'no-speech' && error !== 'aborted'){
+      if (++failures >= 4) return micFailed(error);
+      retryAt = performance.now() + failures * 2000;
     }
-    setTalk(false);
-    const why = {
-      'not-allowed':'Microphone access was refused. Allow it in the address bar, or type instead.',
-      'service-not-allowed':'This browser will not provide speech recognition. Please type instead.',
-      'network':'The speech service is unreachable. This is common in Chromium; try Google Chrome, or type instead.',
-      'audio-capture':'I cannot find a microphone.',
-      'no-speech':'I did not hear anything.'
-    }[error];
-    if (why) say(why);
   };
-  try { r.start(); } catch { setTalk(false); return say('The microphone could not start.'); }
+  try { r.start(); } catch { retryAt = performance.now() + 2000; return; }
   rec = r;
   $('mic').classList.add('on'); $('mic').setAttribute('aria-pressed', 'true');
-  $('reply').textContent = '';
-  setState('listening');
-  meter();
+  if (state === 'standby') $('state').textContent = 'mic on';
+}
+// start the mic again whenever VINAY AI is free
+setInterval(() => {
+  const now = performance.now();
+  if (talkMode && !rec && !dancing && !document.hidden && state === 'standby' && now > retryAt && now - stateAt > 500) listen();
+}, 250);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && rec){ dropMic(); if (state === 'listening') setState('standby'); }
+});
+// a choice made by the person is remembered
+function toggleMic(on = !talkMode){
+  if (on && !Recognition){ setTalk(false); return say('This browser has no speech recognition. Please type instead, or open me in Google Chrome.'); }
+  setTalk(on);
+  store.set('vinay-mic', on);
+  failures = 0; retryAt = 0;
+  if (on) listen();
+  else { dropMic(); if (state === 'listening') setState('standby'); }
 }
 
 /* ---------- controls ---------- */
 $('form').onsubmit = e => { e.preventDefault(); submit($('input').value); $('input').value = ''; };
-$('mic').onclick = listen;
+$('mic').onclick = () => toggleMic();
 for (const c of ['Dance','Surprise me','Smile','Wink','Joke','Who are you','Time','Help']){
   const b = document.createElement('button');
   b.type = 'button'; b.textContent = c; b.onclick = () => submit(c);
@@ -756,7 +762,7 @@ function pop(emoji){
 let dancing = null;
 const BEAT = 60 / 118;
 function startDance(){
-  stopDance(false);
+  stopDance();
   const a = audio(), out = a.createGain();
   out.gain.value = muted ? 0 : .5; out.connect(a.destination);
   const tone = (type, from, to, at, len, vol) => {
@@ -778,11 +784,10 @@ function startDance(){
   $('state').classList.add('party');
   burst('confetti', 90); shock();
 }
-function stopDance(resume = true){
+function stopDance(){
   if (!dancing) return;
   clearTimeout(dancing.timer); dancing.out.disconnect(); dancing = null;
   $('state').classList.remove('party');
-  if (resume && talkMode && state === 'standby' && !rec) listen();
 }
 
 /* ---------- drawing ---------- */
@@ -823,8 +828,8 @@ function frame(ms){
 
   // mouth and sound energy
   let talk = 0;
-  if (state === 'speaking'){
-    wordPulse *= .9;
+  if (state === 'speaking' || state === 'listening'){
+    wordPulse *= .93;
     talk = Math.abs(Math.sin(now / 1000 * 11) * Math.sin(now / 1000 * 4.3)) * .7 + wordPulse * .3;
   }
   if (analyser){
@@ -1162,10 +1167,7 @@ function onFace(result, now){
 
 /* ---------- toggles ---------- */
 $('cambtn').onclick = () => $('cambtn').classList.contains('on') ? stopCamera() : startCamera();
-$('talkbtn').onclick = () => {
-  setTalk(!talkMode);
-  if (talkMode) listen(); else rec?.stop();
-};
+$('talkbtn').onclick = () => toggleMic();
 $('panelbtn').onclick = () => {
   const on = document.body.classList.toggle('panels');
   $('panelbtn').classList.toggle('on', on); $('panelbtn').setAttribute('aria-pressed', String(on));
@@ -1181,7 +1183,7 @@ $('soundbtn').onclick = () => {
 $('exitreel').onclick = () => setReel(false);
 addEventListener('keydown', e => {
   if (e.key === 'Escape') setReel(false);
-  if (e.key === ' ' && document.body.classList.contains('reel')){ e.preventDefault(); listen(); }
+  if (e.key === ' ' && document.body.classList.contains('reel')){ e.preventDefault(); toggleMic(); }
 });
 
 /* ---------- boot ---------- */
@@ -1193,11 +1195,12 @@ $('go').onclick = () => {
   setTimeout(() => {
     $('boot').classList.add('done');
     born = lastActive = performance.now();
+    if (Recognition && store.get('vinay-mic', true)) setTalk(true);
     sfx('wake');
     setTimeout(() => { shock(); glitch(250); burst('spark', 100); }, reduced ? 0 : 2300);
     setTimeout(() => {
       mood('happy', 3000);
-      say('Hi! I am VINAY AI. Turn on the camera so I can see you.');
+      say(talkMode ? 'Hi! I am VINAY AI. I am listening, so just talk to me.' : 'Hi! I am VINAY AI. Type to me, or tap the mic.');
     }, reduced ? 0 : 1800);
   }, reduced ? 0 : 600);
 };
