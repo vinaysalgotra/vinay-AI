@@ -66,10 +66,29 @@ body.reel .speech{height:150px}
 
 #boot{position:fixed;inset:0;z-index:30;background:radial-gradient(circle,#0a1a38,#01030a 70%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:20px;text-align:center;transition:opacity .7s,visibility .7s}
 #boot.done{opacity:0;visibility:hidden}
-#go{width:160px;height:160px;border-radius:50%;border:2px solid var(--c);font-weight:700;letter-spacing:.14em;white-space:normal;box-shadow:0 0 34px rgba(120,160,255,.6),inset 0 0 34px rgba(255,106,213,.3);animation:breathe 2.4s ease-in-out infinite}
+#go{position:relative;z-index:1;margin-top:-30px;width:160px;height:160px;border-radius:50%;border:2px solid var(--c);font-weight:700;letter-spacing:.14em;white-space:normal;box-shadow:0 0 34px rgba(120,160,255,.6),inset 0 0 34px rgba(255,106,213,.3);animation:breathe 2.4s ease-in-out infinite}
 .privacy{max-width:340px;font-size:11px;color:var(--dim)}
 #bootlog{min-height:60px;color:var(--c);letter-spacing:.2em;font-size:12px}
 
+:root{--c2:#a569ff}
+#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:6}
+#toast{position:fixed;left:50%;top:24%;font-size:96px;z-index:7;pointer-events:none;opacity:0;transform:translate(-50%,-50%)}
+#toast.go{animation:toast 1.4s ease-out}
+@keyframes toast{0%{opacity:0;transform:translate(-50%,-50%) scale(.3) rotate(-25deg)}20%{opacity:1;transform:translate(-50%,-50%) scale(1.25) rotate(8deg)}75%{opacity:1;transform:translate(-50%,-60%) scale(1)}100%{opacity:0;transform:translate(-50%,-90%) scale(.9)}}
+body::before{content:"";position:fixed;left:-50%;right:-50%;bottom:0;height:42%;pointer-events:none;opacity:.2;background-image:linear-gradient(var(--c) 1px,transparent 1px),linear-gradient(90deg,var(--c2) 1px,transparent 1px);background-size:46px 46px;transform:perspective(260px) rotateX(58deg);transform-origin:bottom;-webkit-mask-image:linear-gradient(transparent,#000);mask-image:linear-gradient(transparent,#000);animation:floor 3s linear infinite}
+@keyframes floor{to{background-position:0 46px,0 0}}
+h1{background-image:linear-gradient(90deg,var(--c),var(--c2),#fff,var(--c))}
+.tools button,.chips button{background:linear-gradient(135deg,rgba(255,255,255,.09),rgba(14,34,60,.55))}
+.tools button.on{background:linear-gradient(135deg,var(--c),var(--c2))}
+#send{background:linear-gradient(135deg,var(--c),var(--c2));border:0;color:#04101a;font-weight:700}
+.pill.party{animation:party .5s linear infinite}
+@keyframes party{50%{color:#fff;letter-spacing:.6em}}
+#boot{overflow:hidden}
+#boot::before,#boot::after{content:"";position:absolute;top:50%;left:50%;width:250px;height:250px;margin:-175px 0 0 -125px;border-radius:50%;pointer-events:none;border:2px solid transparent;border-top-color:var(--c);border-bottom-color:var(--c2);animation:spin 3s linear infinite}
+#boot::after{width:310px;height:310px;margin:-205px 0 0 -155px;animation-duration:5s;animation-direction:reverse;opacity:.6}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (max-width:620px){.tools{max-width:330px}#toast{font-size:70px}}
+@media (max-height:640px){.app{gap:4px;padding:8px}header{gap:4px}h1{font-size:18px}.tools{gap:4px;font-size:10px}.tools button{padding:3px 8px}.speech{height:62px}#reply{font-size:15px}#reply.long{font-size:13px}}
 @keyframes pulse{50%{opacity:.35}}
 @keyframes breathe{50%{transform:scale(1.08)}}
 @keyframes shine{to{background-position:300% 0}}
@@ -78,6 +97,8 @@ body.reel .speech{height:150px}
 </head>
 <body>
 <canvas id="sky" aria-hidden="true"></canvas>
+<canvas id="fx" aria-hidden="true"></canvas>
+<div id="toast" aria-hidden="true"></div>
 
 <div id="boot">
   <button id="go" type="button">WAKE<br>VINAY AI</button>
@@ -93,6 +114,8 @@ body.reel .speech{height:150px}
       <button type="button" id="cambtn" aria-pressed="false">📷 Camera</button>
       <button type="button" id="talkbtn" aria-pressed="false">💬 Talk mode</button>
       <button type="button" id="panelbtn" aria-pressed="false">📊 Panels</button>
+      <button type="button" id="themebtn">🎨 Theme</button>
+      <button type="button" id="soundbtn" aria-pressed="false">🔊 Sound</button>
       <button type="button" id="reelbtn">🎬 Reel</button>
     </div>
   </header>
@@ -166,6 +189,8 @@ function pickVoice(){
   voice = v.find(x => /UK English Male|Daniel|George|Ryan/i.test(x.name))
        || v.find(x => x.lang === 'en-GB') || v.find(x => x.lang.startsWith('en')) || v[0] || null;
   $('vout').textContent = muted ? 'muted' : voice ? 'ready' : 'text only';
+  $('soundbtn').textContent = muted ? '🔇 Muted' : '🔊 Sound';
+  $('soundbtn').setAttribute('aria-pressed', String(muted));
 }
 if (synth) synth.onvoiceschanged = pickVoice;
 pickVoice();
@@ -198,7 +223,7 @@ function say(text, link){
     if (id !== speakId || !typed || !spoken || state !== 'speaking') return;
     setState('standby');
     words.at(-1)?.classList.remove('now');
-    if (talkMode) doneTimer = setTimeout(() => { if (talkMode && state === 'standby' && !rec) listen(); }, 350);
+    if (talkMode && !dancing) doneTimer = setTimeout(() => { if (talkMode && state === 'standby' && !rec) listen(); }, 350);
   };
   const light = n => {
     while (i < Math.min(n, words.length)){
@@ -314,9 +339,19 @@ function openUrl(url, message){
 const searchUrl = q => 'https://www.google.com/search?q=' + encodeURIComponent(q);
 
 const commands = [
-  [/^(smile|be happy|show me a smile)$/, () => { mood('happy', 4000); say('Like this? I am happy to see you.'); }],
-  [/^(wink|wink at me)$/, () => { wink(); say('Just between us.'); }],
-  [/^(surprise me|be surprised|act surprised)$/, () => { mood('surprised', 3500); say('Wow! I did not see that coming.'); }],
+  [/^(dance|dance mode|let'?s dance|party( mode| time)?)$/, () => {
+    say('Party time! Watch this.');
+    startDance();
+  }],
+  [/^(stop|stop dancing|stop the music)$/, () => say('Okay, music off.')],
+  [/^(theme|change (the )?(theme|colou?r))$/, () => say(`${setTheme(theme + 1)} theme.`)],
+  [/^(?:(?:change|switch)(?: the (?:theme|colou?r))? to )?(cyber blue|blue|gold|matrix green|matrix|green|neon pink|pink)(?: theme| mode)?$/, (q, m) => {
+    const i = /blue/.test(m[1]) ? 0 : /gold/.test(m[1]) ? 1 : /pink/.test(m[1]) ? 3 : 2;
+    say(`${setTheme(i)} theme.`);
+  }],
+  [/^(smile|be happy|show me a smile)$/, () => { mood('happy', 4000); burst('heart', 24); say('Like this? I am happy to see you.'); }],
+  [/^(wink|wink at me)$/, () => { wink(); burst('spark', 35); say('Just between us.'); }],
+  [/^(surprise me|be surprised|act surprised)$/, () => { setTheme(theme + 1 + Math.floor(Math.random() * 3)); mood('surprised', 3500); burst('confetti', 140); burst('spark', 90); glitch(500); pop('🎉'); say('Surprise! New look, just for you.'); }],
   [/^(sleep|go to sleep|good night)$/, () => { say('Good night. Wake me when you need me.'); setTimeout(() => mood('sleepy', 20000), 2500); }],
   [/^wake up$/, () => { mood('surprised', 1500); say('I am awake!'); }],
   [/^(camera|turn on (the )?camera|camera on|look at me|can you see me)$/, () => {
@@ -334,7 +369,7 @@ const commands = [
   }],
   [/^(no|nope|never ?mind)$/, () => { pendingSearch = null; say('Very well.'); }],
   [/^(hi|hello|hey|good (morning|afternoon|evening))\b.{0,15}$/, () => say(`${greeting()} How may I help?`)],
-  [/^(help|commands|what can you do)$/, () => say('Ask me anything, or try: smile · wink · surprise me · look at me · reel mode · time · date · calculate 15% of 240 · set a timer for 2 minutes · cancel timer\nnote buy milk · show notes · clear notes · open youtube · search for Mars\njoke · status · mute · unmute')],
+  [/^(help|commands|what can you do)$/, () => say('Ask me anything, or try: dance · gold theme · smile · wink · surprise me · look at me · reel mode · time · date · calculate 15% of 240 · set a timer for 2 minutes · cancel timer\nnote buy milk · show notes · clear notes · open youtube · search for Mars\njoke · status · mute · unmute')],
   [/^(who are you|what('s| is) your name)$/, () => say('I am VINAY AI, your hologram assistant. Ask me anything.')],
   [/^how are you( doing| today)?$/, () => say('I am feeling bright today, thank you for asking.')],
   [/^(thanks|thank you)\b/, () => say('Always a pleasure.')],
@@ -429,7 +464,7 @@ async function askAI(question){
 function submit(text){
   text = text.trim().slice(0, 300);
   if (!text) return;
-  speakId++; clearInterval(typing); synth?.cancel(); dropMic(); forcedUntil = 0; lastActive = performance.now(); aiRun++;
+  speakId++; clearInterval(typing); synth?.cancel(); dropMic(); forcedUntil = 0; lastActive = performance.now(); aiRun++; stopDance(false);
   $('you').textContent = '› ' + text;
   $('reply').textContent = '';
   log('YOU: ' + text);
@@ -472,6 +507,7 @@ function stopMeter(){
 }
 function listen(){
   if (rec){ rec.stop(); return; }
+  stopDance(false);
   if (!Recognition) { setTalk(false); return say('This browser has no speech recognition. Please type instead, or open me in Google Chrome.'); }
   speakId++; aiRun++; clearInterval(typing); synth?.cancel();
   const r = new Recognition();
@@ -514,7 +550,7 @@ function listen(){
 /* ---------- controls ---------- */
 $('form').onsubmit = e => { e.preventDefault(); submit($('input').value); $('input').value = ''; };
 $('mic').onclick = listen;
-for (const c of ['Smile','Wink','Surprise me','Joke','Who are you','Time','Set a timer for 1 minute','Help']){
+for (const c of ['Dance','Surprise me','Smile','Wink','Joke','Who are you','Time','Help']){
   const b = document.createElement('button');
   b.type = 'button'; b.textContent = c; b.onclick = () => submit(c);
   $('chips').append(b);
@@ -638,8 +674,116 @@ let pokeAt = 0;
 core.onclick = () => {
   const [m, line] = POKES[pokeAt++ % POKES.length];
   if (m === 'wink') wink(); else mood(m);
+  shock(); glitch(180); burst('spark', 45); sfx('poke');
   if (state === 'standby') say(line);
 };
+
+/* ---------- themes, sound and effects ---------- */
+const THEMES = [
+  {name:'Cyber Blue',   a:[53,230,255], b:[165,105,255]},
+  {name:'Gold',         a:[255,200,75], b:[255,105,65]},
+  {name:'Matrix Green', a:[75,255,125], b:[0,190,200]},
+  {name:'Neon Pink',    a:[255,85,200], b:[110,125,255]}
+];
+let theme = clamp(Number(store.get('vinay-theme', 0)) || 0, 0, THEMES.length - 1);
+const lite = Math.min(innerWidth, innerHeight) < 620;
+const shocks = [], bits = [];
+let glitchUntil = 0, nextGlitch = 5000;
+const fxCanvas = $('fx'), fx = fxCanvas.getContext('2d');
+
+function sfx(kind){
+  if (muted) return;
+  const notes = {wake:[180,260,390,590,880], theme:[520,780], gesture:[660,990,1320], poke:[900,500]}[kind] || [600];
+  try {
+    const a = audio();
+    notes.forEach((f, i) => {
+      const o = a.createOscillator(), g = a.createGain(), at = a.currentTime + i * .07;
+      o.type = 'triangle'; o.frequency.setValueAtTime(f, at);
+      g.gain.setValueAtTime(.07, at); g.gain.exponentialRampToValueAtTime(.001, at + .18);
+      o.connect(g).connect(a.destination); o.start(at); o.stop(at + .2);
+    });
+  } catch {}
+}
+function setTheme(i){
+  theme = (i + THEMES.length) % THEMES.length;
+  store.set('vinay-theme', theme);
+  shock(); glitch(220); sfx('theme');
+  return THEMES[theme].name;
+}
+function shock(){ if (!reduced) shocks.push(performance.now()); }
+function glitch(ms = 150){ if (!reduced) glitchUntil = performance.now() + ms; }
+
+function burst(kind, count){
+  if (reduced) return;
+  if (lite) count = Math.ceil(count / 2);
+  const box = core.getBoundingClientRect(), mx = box.left + box.width / 2, my = box.top + box.height * .42;
+  const colors = ['#35e6ff','#ff5ac8','#ffd84d','#6dff9c','#a569ff'];
+  for (let i = 0; i < count && bits.length < 400; i++){
+    const a = Math.random() * Math.PI * 2, v = 2 + Math.random() * 6;
+    const b = {kind, color:colors[i % colors.length], life:1, rot:Math.random() * 6, spin:(Math.random() - .5) * .3, size:5 + Math.random() * 7};
+    if (kind === 'heart') Object.assign(b, {x:mx + (Math.random() - .5) * box.width * .6, y:my + box.height * .25, vx:(Math.random() - .5) * 1.2, vy:-1.5 - Math.random() * 2, size:16 + Math.random() * 20});
+    else if (kind === 'confetti') Object.assign(b, {x:Math.random() * innerWidth, y:-20 - Math.random() * innerHeight * .3, vx:(Math.random() - .5) * 2, vy:2 + Math.random() * 3});
+    else Object.assign(b, {x:mx, y:my, vx:Math.cos(a) * v, vy:Math.sin(a) * v});
+    bits.push(b);
+  }
+}
+function drawBits(dt){
+  const [w, h] = fit(fxCanvas, fx), k = dt / 16.7;
+  for (let i = bits.length - 1; i >= 0; i--){
+    const b = bits[i];
+    b.x += b.vx * k; b.y += b.vy * k; b.rot += b.spin * k;
+    if (b.kind === 'spark'){ b.vx *= .96; b.vy *= .96; }
+    b.life -= (b.kind === 'confetti' ? .005 : .012) * k;
+    if (b.life <= 0 || b.y > h + 30){ bits.splice(i, 1); continue; }
+    fx.save(); fx.globalAlpha = Math.min(1, b.life * 1.6); fx.translate(b.x, b.y);
+    fx.fillStyle = b.color;
+    if (b.kind === 'heart'){ fx.font = `${b.size}px sans-serif`; fx.fillStyle = '#ff4f9a'; fx.fillText('❤', -b.size / 2, 0); }
+    else if (b.kind === 'confetti'){ fx.rotate(b.rot); fx.fillRect(-b.size / 2, -b.size / 4, b.size, b.size / 2); }
+    else {
+      fx.shadowColor = b.color; fx.shadowBlur = 10;
+      fx.beginPath(); fx.arc(0, 0, b.size * .3 * b.life + 1, 0, 7); fx.fill();
+    }
+    fx.restore();
+  }
+}
+function pop(emoji){
+  const el = $('toast');
+  el.textContent = emoji;
+  el.classList.remove('go'); void el.offsetWidth; el.classList.add('go');
+}
+
+/* ---------- dance mode ---------- */
+let dancing = null;
+const BEAT = 60 / 118;
+function startDance(){
+  stopDance(false);
+  const a = audio(), out = a.createGain();
+  out.gain.value = muted ? 0 : .5; out.connect(a.destination);
+  const tone = (type, from, to, at, len, vol) => {
+    const o = a.createOscillator(), g = a.createGain();
+    o.type = type; o.frequency.setValueAtTime(from, at); o.frequency.exponentialRampToValueAtTime(to, at + len);
+    g.gain.setValueAtTime(vol, at); g.gain.exponentialRampToValueAtTime(.001, at + len);
+    o.connect(g).connect(out); o.start(at); o.stop(at + len + .02);
+  };
+  const bass = [55, 55, 65.4, 49], lead = [440, 523, 659, 587, 523, 659, 784, 659];
+  const start = a.currentTime + .1, beats = 28;
+  for (let i = 0; i < beats; i++){
+    const at = start + i * BEAT;
+    tone('sine', 150, 40, at, .18, .8);                                   // kick
+    tone('square', 8000, 6000, at + BEAT / 2, .04, .06);                  // hat
+    tone('sawtooth', bass[(i >> 2) % 4] * 2, bass[(i >> 2) % 4] * 2, at + BEAT / 2, .2, .12);
+    tone('triangle', lead[i % 8], lead[i % 8], at, .16, .16);
+  }
+  dancing = {out, started:performance.now() + 100, beat:-1, timer:setTimeout(() => stopDance(), beats * BEAT * 1000 + 200)};
+  $('state').classList.add('party');
+  burst('confetti', 90); shock();
+}
+function stopDance(resume = true){
+  if (!dancing) return;
+  clearTimeout(dancing.timer); dancing.out.disconnect(); dancing = null;
+  $('state').classList.remove('party');
+  if (resume && talkMode && state === 'standby' && !rec) listen();
+}
 
 /* ---------- drawing ---------- */
 function fit(c, ctx){
@@ -651,13 +795,31 @@ function fit(c, ctx){
 }
 
 const wave = new Uint8Array(64);
-let last = 0, energy = 0;
+let last = 0, energy = 0, accent = [165,105,255];
+const ORBITS = [
+  {r:1.42, tx:1.32, tz:.22,  speed:.16},
+  {r:1.55, tx:1.2,  tz:-.5,  speed:-.12},
+  {r:1.3,  tx:1.45, tz:.75,  speed:.22}
+];
 
 function frame(ms){
   const dt = Math.min(50, ms - last); last = ms;
   const now = performance.now(), t = reduced ? 0 : ms / 1000;
-  const name = currentMood(now), m = MOODS[name];
+  const name = dancing ? 'happy' : currentMood(now), m = MOODS[name];
   const ease = k => 1 - Math.pow(1 - k, dt / 16.7);
+
+  // beat of the dance
+  let beat = 0, sway = 0;
+  if (dancing && now > dancing.started){
+    const pos = (now - dancing.started) / 1000 / BEAT, n = Math.floor(pos);
+    beat = Math.pow(1 - (pos - n), 3);
+    sway = Math.sin(pos * Math.PI);
+    if (n !== dancing.beat){
+      dancing.beat = n;
+      if (n % 2 === 0) burst('spark', 18);
+      if (n % 8 === 4){ shock(); glitch(100); }
+    }
+  }
 
   // mouth and sound energy
   let talk = 0;
@@ -668,7 +830,7 @@ function frame(ms){
   if (analyser){
     analyser.getByteFrequencyData(wave);
     energy = lerp(energy, Math.min(1, wave.reduce((a, b) => a + b, 0) / 64 / 100), .3);
-  } else energy = lerp(energy, talk, .25);
+  } else energy = lerp(energy, dancing ? beat : talk, .3);
 
   // where to look
   let lx = 0, ly = 0;
@@ -680,80 +842,113 @@ function frame(ms){
   }
   if (name === 'thinking'){ lx = .45; ly = -.65; }
   if (name === 'sleepy') ly = .7;
+  if (dancing && !reduced){ lx = sway; ly = beat * .5 - .2; }
   face.gx = lerp(face.gx, lx, ease(.2));  face.gy = lerp(face.gy, ly, ease(.2));
-  face.yaw = lerp(face.yaw, lx * .5 + Math.sin(t * .7) * .05, ease(.07));
-  face.pitch = lerp(face.pitch, ly * .24 + Math.sin(t * .9) * .025, ease(.07));
+  face.yaw = lerp(face.yaw, lx * .5 + Math.sin(t * .7) * .05, ease(dancing ? .2 : .07));
+  face.pitch = lerp(face.pitch, ly * .24 + Math.sin(t * .9) * .025, ease(dancing ? .25 : .07));
 
-  const mirror = seen.face && state === 'standby' && now >= forcedUntil;
+  const mirror = seen.face && !dancing && state === 'standby' && now >= forcedUntil;
   face.smile = lerp(face.smile, mirror ? Math.max(m.smile, seen.smile * 1.3) : m.smile, ease(.12));
   face.brow = lerp(face.brow, mirror ? Math.max(m.brow, seen.brow * 1.5) : m.brow, ease(.15));
   face.lid = lerp(face.lid, m.lid, ease(.12));
-  face.open = lerp(face.open, state === 'speaking' ? talk : mirror ? seen.open * 1.2 : m.open, ease(.4));
-  face.color = face.color.map((v, i) => lerp(v, m.color[i], ease(.07)));
+  face.open = lerp(face.open, state === 'speaking' ? talk : dancing ? beat * .5 : mirror ? seen.open * 1.2 : m.open, ease(.4));
+
+  // colours: the theme at rest, a mood colour while reacting
+  const th = THEMES[dancing ? Math.max(0, dancing.beat) % THEMES.length : theme];
+  const main = dancing || name === 'neutral' ? th.a : m.color;
+  face.color = face.color.map((v, i) => lerp(v, main[i], ease(dancing ? .25 : .07)));
+  accent = accent.map((v, i) => lerp(v, th.b[i], ease(dancing ? .25 : .07)));
 
   if (now > nextBlink){ blinkAt = now; nextBlink = now + 2000 + Math.random() * 3500; }
   const shut = at => Math.max(0, 1 - Math.abs(now - at - 90) / 90);
   face.blinkL = Math.max(shut(blinkAt), mirror ? seen.blinkL : 0);
   face.blinkR = Math.max(shut(blinkAt), Math.max(0, 1 - Math.abs(now - winkAt - 220) / 220) * 1.6, mirror ? seen.blinkR : 0);
+  if (now > nextGlitch){ glitch(130); nextGlitch = now + 5000 + Math.random() * 6000; }
 
   const rgb = face.color.map(Math.round).join(',');
+  const rgb2 = accent.map(Math.round).join(',');
+  const white = face.color.map(v => Math.round(lerp(v, 255, .6))).join(',');
   document.documentElement.style.setProperty('--c', `rgb(${rgb})`);
+  document.documentElement.style.setProperty('--c2', `rgb(${rgb2})`);
 
   const [sw, sh] = fit(sky, sx);
-  sx.fillStyle = `rgba(${rgb},.4)`;
-  for (const p of dust){
-    if (!reduced) p.y = (p.y - p.v * dt + 1) % 1;
+  dust.forEach((p, i) => {
+    if (!reduced) p.y = (p.y - p.v * dt * (dancing ? 6 : 1) + 1) % 1;
+    sx.fillStyle = `rgba(${i % 3 ? rgb : rgb2},${.25 + .3 * Math.abs(Math.sin(t + i))})`;
     sx.beginPath(); sx.arc(p.x * sw, p.y * sh, p.r, 0, 7); sx.fill();
-  }
+  });
 
   const [w, h] = fit(core, cx);
-  const R = Math.max(10, Math.min(w / 2.4, h / 2.9));
-  const ox = w / 2, oy = h / 2 - R * .17 + Math.sin(t * 1.6) * R * .012;
+  const R = Math.max(10, Math.min(w / 2.5, h / 3.05));
+  const ox = w / 2 + sway * R * .12, oy = h / 2 - R * .2 + Math.sin(t * 1.6) * R * .012 - beat * R * .08;
   const build = reduced ? 1 : born ? smooth(0, 1, (now - born) / 2600) : 0;
-
-  const aura = cx.createRadialGradient(ox, oy, 0, ox, oy, R * 1.8);
-  aura.addColorStop(0, `rgba(${rgb},${.16 + energy * .12})`); aura.addColorStop(1, `rgba(${rgb},0)`);
-  cx.fillStyle = aura; cx.fillRect(0, 0, w, h);
+  const base = Math.min(h - R * .16, oy + R * 1.68);
 
   cx.globalCompositeOperation = 'lighter';
-  const ring = (r, from, len, alpha, width) => {
-    cx.beginPath(); cx.arc(ox, oy, r, from, from + len);
-    cx.strokeStyle = `rgba(${rgb},${alpha * build})`; cx.lineWidth = width; cx.stroke();
-  };
-  for (let i = 0; i < 3; i++){
-    ring(R * 1.38, t * .35 + i * 2.094, 1.1, .35, 1.5);
-    ring(R * 1.48, -t * .22 + i * 2.094, .5, .5, 3);
+  const aura = cx.createRadialGradient(ox, oy, 0, ox, oy, R * (1.8 + energy * .35));
+  aura.addColorStop(0, `rgba(${rgb},${.14 + energy * .16})`);
+  aura.addColorStop(.55, `rgba(${rgb2},${.07 + energy * .06})`);
+  aura.addColorStop(1, `rgba(${rgb2},0)`);
+  cx.fillStyle = aura; cx.fillRect(0, 0, w, h);
+
+  // light beam and glowing base
+  const beam = cx.createLinearGradient(0, base, 0, oy);
+  beam.addColorStop(0, `rgba(${rgb},${(.22 + energy * .2) * build})`); beam.addColorStop(1, `rgba(${rgb},0)`);
+  cx.fillStyle = beam;
+  cx.beginPath(); cx.moveTo(ox - R * .55, base); cx.lineTo(ox - R * 1.05, oy); cx.lineTo(ox + R * 1.05, oy); cx.lineTo(ox + R * .55, base); cx.fill();
+  for (let i = 0; i < 4; i++){
+    const grow = reduced ? i / 4 : (t * .35 + i / 4) % 1;
+    cx.beginPath(); cx.ellipse(ox, base, R * (.35 + grow * .85), R * (.35 + grow * .85) * .13, 0, 0, 7);
+    cx.strokeStyle = `rgba(${i % 2 ? rgb2 : rgb},${(1 - grow) * .8 * build})`; cx.lineWidth = 2; cx.stroke();
   }
 
   const cyaw = Math.cos(face.yaw), syaw = Math.sin(face.yaw), cp = Math.cos(face.pitch), sp = Math.sin(face.pitch);
-  const buckets = Array.from({length:10}, () => []);
+  const glitching = now < glitchUntil, band = Math.sin(Math.floor(now / 45) * 12.9);
+  const buckets = Array.from({length:30}, () => []);
   const scan = ((t * .55) % 1) * 3.6 - 1.6;
-  const put = (x, y, z, s, alpha, size) => {
-    if (build < 1){ x = lerp(s.sx, x, build); y = lerp(s.sy, y, build); z = lerp(s.sz, z, build); }
+  const project = (x, y, z) => {
     const x1 = x * cyaw + z * syaw, z1 = z * cyaw - x * syaw;
     const y1 = y * cp + z1 * sp, z2 = z1 * cp - y * sp;
     const k = 4.2 / (4.2 - z2);
-    const depth = clamp((z2 + .55) / 1.2, .07, 1);
-    const a = clamp(alpha * depth, 0, 1);
-    if (a > .03) buckets[Math.min(9, a * 10 | 0)].push(ox + x1 * k * R, oy + y1 * k * R, size * k);
+    const slip = glitching && Math.abs(y - band) < .17 ? band * .16 : 0;
+    return [ox + (x1 * k + slip) * R, oy + y1 * k * R, k, z2];
+  };
+  const put = (x, y, z, s, alpha, size, tint = 0) => {
+    if (build < 1){ x = lerp(s.sx, x, build); y = lerp(s.sy, y, build); z = lerp(s.sz, z, build); }
+    const [px, py, k, z2] = project(x, y, z);
+    const a = clamp(alpha * clamp((z2 + .55) / 1.2, .07, 1), 0, 1);
+    if (a > .03) buckets[tint * 10 + Math.min(9, a * 10 | 0)].push(px, py, size * k);
   };
 
-  const dot = Math.max(1.1, R / 140);
+  const dot = Math.max(.7, R / 140);
   for (const p of skin){
     let {x, y, z} = p;
     const jaw = smooth(.55, .75, y) * (1 - smooth(1, 1.25, y)) * Math.max(0, z);
     y += jaw * face.open * .17;
     const cheek = blob(x, y, .34, .45, .22, .2) + blob(x, y, -.34, .45, .22, .2);
     y -= cheek * face.smile * .045;
-    z += Math.sin(t * 2 + p.ph) * .006;
+    z += Math.sin(t * 2 + p.ph) * .006 + beat * .025;
     const sweep = reduced ? 0 : Math.max(0, 1 - Math.abs(p.y - scan) * 9) * .55;
     const light = (.46 + p.rim ** 3 * .55 + Math.max(0, relief(p.x, p.y)) * 1.6 + sweep) * (p.fade ?? 1);
-    put(x, y, z, p, light, dot * (1 + sweep));
+    put(x, y, z, p, light, dot * (1 + sweep), p.rim > .8 || p.y > .88 ? 1 : 0);
   }
+
+  // rings of light orbiting the head
+  const steps = lite ? 70 : 130;
+  ORBITS.forEach((o, n) => {
+    const ct = Math.cos(o.tx), st = Math.sin(o.tx), cz = Math.cos(o.tz), sz = Math.sin(o.tz);
+    for (let i = 0; i < steps; i++){
+      const u = i / steps, a = u * Math.PI * 2;
+      const tail = 1 - (((u - t * o.speed * (dancing ? 3 : 1)) % .5 + .5) % .5) * 2;
+      const rx = Math.cos(a) * o.r, flat = Math.sin(a) * o.r;
+      const ry = flat * ct * .55, rz = flat * st;
+      put(rx * cz - ry * sz, rx * sz + ry * cz + .1, rz, featureSeeds[(n * 200 + i) % 700], .55 + tail ** 3 * 1.4, dot * (1.2 + tail ** 5 * 2.4), n === 1 ? 0 : 1);
+    }
+  });
 
   // bright facial features
   let n = 0;
-  const mark = (x, y, alpha = 1.1, size = 1.5, lift = .035) => put(x, y, surfZ(x, y) + lift, featureSeeds[n++ % 700], alpha, dot * size);
+  const mark = (x, y, alpha = 1.1, size = 1.5, lift = .035, tint = 0) => put(x, y, surfZ(x, y) + lift, featureSeeds[n++ % 700], alpha, dot * size, tint);
 
   for (const side of [-1, 1]){
     const ex = side * .32, ey = -.12;
@@ -767,15 +962,21 @@ function frame(ms){
       mark(x, lidBottom(u), .9, 1.2);
     }
     const ix = ex + clamp(face.gx, -1, 1) * .06, iy = ey + clamp(face.gy, -1, 1) * .025;
-    for (const [rad, count, size] of [[.062, 28, 1.5], [.043, 18, 1.1], [.014, 8, 2.2]])
+    for (const [rad, count, size] of [[.062, 28, 1.5], [.043, 18, 1.1], [.014, 8, 2.4]])
       for (let i = 0; i < count; i++){
         const a = i / count * Math.PI * 2, x = ix + Math.cos(a) * rad, y = iy + Math.sin(a) * rad;
         const u = clamp((x - ex) / .31 + .5, 0, 1);
-        if (y >= lidTop(u) && y <= lidBottom(u)) mark(x, y, 1.3, size, .05);
+        if (y >= lidTop(u) && y <= lidBottom(u)) mark(x, y, 1.4, size, .05, 2);
       }
+    if (build === 1 && open > .02){                                  // glowing eyes
+      const [px, py] = project(ix, iy, surfZ(ix, iy) + .05), r = R * (.17 + energy * .06);
+      const glow = cx.createRadialGradient(px, py, 0, px, py, r);
+      glow.addColorStop(0, `rgba(${white},.5)`); glow.addColorStop(.35, `rgba(${rgb},.22)`); glow.addColorStop(1, `rgba(${rgb},0)`);
+      cx.fillStyle = glow; cx.fillRect(px - r, py - r, r * 2, r * 2);
+    }
     for (let i = 0; i <= 26; i++){
       const u = i / 26, x = side * (.13 + u * .4);
-      let y = -.29 - Math.sin(u * 2.4) * .055 - face.brow * .065;
+      let y = -.29 - Math.sin(u * 2.4) * .055 - face.brow * .065 - beat * .03;
       if (name === 'thinking' && side > 0) y -= .055;
       mark(x, y, 1, 1.6);
       mark(x, y + .022, .7, 1.2);
@@ -791,35 +992,80 @@ function frame(ms){
     const u = i / 44 * 2 - 1, x = u * mouthW, bell = 1 - u * u;
     const corner = my - face.smile * .075 * u * u + face.smile * .025;
     const bow = Math.exp(-(((Math.abs(u) - .28) / .2) ** 2)) * .022;
-    mark(x, corner - bell * .03 - bow - open * bell * .035, 1.2, 1.5, .05);      // upper lip
+    mark(x, corner - bell * .03 - bow - open * bell * .035, 1.2, 1.5, .05, 1);      // upper lip
     mark(x, corner - open * bell * .02, 1, 1.2, .04);
     mark(x, corner + bell * (.008 + open * .15), 1, 1.2, .04);
-    mark(x, corner + bell * (.065 + open * .16), 1.2, 1.5, .05);                 // lower lip
+    mark(x, corner + bell * (.065 + open * .16), 1.2, 1.5, .05, 1);                 // lower lip
   }
 
+  const tints = [rgb, rgb2, white];
   buckets.forEach((list, i) => {
-    cx.fillStyle = `rgba(${rgb},${(i + 1) / 10})`;
+    cx.fillStyle = `rgba(${tints[i / 10 | 0]},${(i % 10 + 1) / 10})`;
     for (let j = 0; j < list.length; j += 3){
       const s = list[j + 2];
       cx.fillRect(list[j] - s / 2, list[j + 1] - s / 2, s, s);
     }
   });
 
+  // shockwaves
+  for (let i = shocks.length - 1; i >= 0; i--){
+    const k = (now - shocks[i]) / 900;
+    if (k >= 1){ shocks.splice(i, 1); continue; }
+    cx.beginPath(); cx.arc(ox, oy, R * (.3 + k * 2.2), 0, 7);
+    cx.strokeStyle = `rgba(${k < .5 ? white : rgb2},${(1 - k) * .8})`; cx.lineWidth = 1 + (1 - k) * 7; cx.stroke();
+  }
+
   // sound wave under the face
-  if (build === 1 && (state === 'speaking' || state === 'listening')){
-    const base = Math.min(h - R * .14, oy + R * 1.72);
-    cx.fillStyle = `rgba(${rgb},.75)`;
+  if (build === 1 && (state === 'speaking' || state === 'listening' || dancing)){
     for (let i = -24; i <= 24; i++){
       const v = analyser ? wave[Math.abs(i)] / 255 : energy * Math.abs(Math.sin(i * .55 + t * 9));
-      const bh = 2 + v * R * .24 * (1 - Math.abs(i) / 28);
+      const bh = 2 + v * R * .3 * (1 - Math.abs(i) / 28);
+      cx.fillStyle = `rgba(${Math.abs(i) > 11 ? rgb2 : rgb},.8)`;
       cx.fillRect(ox + i * R * .045 - 1.5, base - bh / 2, 3, bh);
     }
   }
-  if (timerEnd) ring(R * 1.56, -Math.PI / 2, Math.PI * 2 * Math.max(0, (timerEnd - Date.now()) / 1000 / timerLen), 1, 3);
+  if (timerEnd){
+    cx.beginPath(); cx.arc(ox, oy, R * 1.6, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0, (timerEnd - Date.now()) / 1000 / timerLen));
+    cx.strokeStyle = `rgb(${rgb})`; cx.lineWidth = 3; cx.stroke();
+  }
   cx.globalCompositeOperation = 'source-over';
+
+  // hearts when you smile
+  if (seen.face && seen.smile > .55 && Math.random() < dt / 260) burst('heart', 2);
+  drawBits(dt);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
+
+/* ---------- hand gestures ---------- */
+const GESTURE_MODEL = 'https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task';
+let recognizer = null, held = '', heldFor = 0, lastGesture = -1e5;
+async function loadGestures(){
+  if (recognizer) return recognizer;
+  const {GestureRecognizer, FilesetResolver} = await import(MP + '/vision_bundle.mjs');
+  const files = await FilesetResolver.forVisionTasks(MP + '/wasm');
+  const make = delegate => GestureRecognizer.createFromOptions(files, {baseOptions:{modelAssetPath:GESTURE_MODEL, delegate}, runningMode:'VIDEO'});
+  recognizer = await make('GPU').catch(() => make('CPU'));
+  return recognizer;
+}
+const GESTURES = {
+  Victory:    ['✌️', 'Peace to you too!',            () => { wink(); burst('spark', 80); }],
+  Thumb_Up:   ['👍', 'Thumbs up! You are awesome.',  () => { mood('happy', 3500); burst('confetti', 130); }],
+  Open_Palm:  ['👋', 'Hi there! Waving right back.', () => { mood('happy', 3000); shock(); burst('spark', 40); }],
+  ILoveYou:   ['🤟', 'Sending love right back!',     () => { mood('happy', 3500); burst('heart', 40); }],
+  Closed_Fist:['✊', null,                           () => setTheme(theme + 1)]
+};
+function onHands(result, now = performance.now()){
+  const top = result.gestures?.[0]?.[0];
+  const name = top && top.score > .6 && Object.hasOwn(GESTURES, top.categoryName) ? top.categoryName : '';
+  if (name !== held){ held = name; heldFor = 0; }
+  // act once, after the sign is held steady, and again only after it is lowered
+  if (!name || ++heldFor !== 3 || now - lastGesture < 2000) return;
+  lastGesture = lastActive = now;
+  const [emoji, line, act] = GESTURES[name];
+  pop(emoji); sfx('gesture'); act();
+  if (line && state === 'standby' && !dancing) say(line);
+}
 
 /* ---------- camera tracking ---------- */
 const MP = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
@@ -857,6 +1103,7 @@ async function startCamera(){
     video.classList.add('live');
     step = 'library';
     await loadLandmarker();
+    await loadGestures().catch(err => console.warn('Hand gestures unavailable:', err));
     if (run !== camRun) return;
   } catch (err){
     if (run !== camRun) return;
@@ -867,7 +1114,7 @@ async function startCamera(){
   }
   $('cambtn').textContent = '📷 Camera on';
   seen.on = true; seen.lastSeen = performance.now(); lastActive = seen.lastSeen;
-  let frameTime = -1;
+  let frameTime = -1, ticks = 0;
   const track = () => {
     if (run !== camRun) return;
     const now = performance.now();
@@ -875,6 +1122,10 @@ async function startCamera(){
       frameTime = video.currentTime;
       try { onFace(landmarker.detectForVideo(video, now), now); }
       catch (err){ console.warn(err); stopCamera(); say('Face tracking stopped unexpectedly.'); return; }
+      if (recognizer && ticks++ % 2 === 0){
+        try { onHands(recognizer.recognizeForVideo(video, now), now); }
+        catch (err){ console.warn('Hand gestures stopped:', err); recognizer = null; }
+      }
     }
     setTimeout(track, 50);
   };
@@ -889,7 +1140,7 @@ function onFace(result, now){
     seen.since = now;
     if (state === 'standby' && now - lastGreet > 20000){
       lastGreet = now; mood('happy');
-      say('Oh, hi there! I can see you now.');
+      say('Oh, hi there! Show me a peace sign or a thumbs up.');
     }
   }
   seen.face = true; seen.lastSeen = lastActive = now;
@@ -921,6 +1172,12 @@ $('panelbtn').onclick = () => {
 };
 const setReel = on => document.body.classList.toggle('reel', on);
 $('reelbtn').onclick = () => setReel(true);
+$('themebtn').onclick = () => pop(['💠','🏆','🟢','🌸'][(setTheme(theme + 1), theme)]);
+$('soundbtn').onclick = () => {
+  muted = !muted;
+  if (muted){ synth?.cancel(); stopDance(); }
+  pickVoice(); sfx('theme');
+};
 $('exitreel').onclick = () => setReel(false);
 addEventListener('keydown', e => {
   if (e.key === 'Escape') setReel(false);
@@ -936,6 +1193,8 @@ $('go').onclick = () => {
   setTimeout(() => {
     $('boot').classList.add('done');
     born = lastActive = performance.now();
+    sfx('wake');
+    setTimeout(() => { shock(); glitch(250); burst('spark', 100); }, reduced ? 0 : 2300);
     setTimeout(() => {
       mood('happy', 3000);
       say('Hi! I am VINAY AI. Turn on the camera so I can see you.');
