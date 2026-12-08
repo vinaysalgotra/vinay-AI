@@ -1,0 +1,948 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>VINAY AI</title>
+<style>
+:root{--c:#35e6ff;--dim:#8bb6c9;--text:#eafcff;--bg:#02040a;--panel:rgba(6,18,34,.82);--line:rgba(120,220,255,.24)}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{background:radial-gradient(ellipse at 50% 40%,#0a1a38 0%,var(--bg) 70%);color:var(--text);font:13px/1.5 system-ui,"Segoe UI",Roboto,sans-serif;overflow:hidden}
+#sky{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+button,input{font:inherit;color:var(--text);background:rgba(14,34,60,.65);border:1px solid var(--line);border-radius:30px;backdrop-filter:blur(8px)}
+button{cursor:pointer;padding:6px 13px;transition:.2s;white-space:nowrap}
+button:hover{border-color:var(--c);box-shadow:0 0 14px rgba(53,230,255,.4)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--c);outline-offset:2px}
+button.on{background:var(--c);border-color:var(--c);color:#021018;box-shadow:0 0 20px rgba(53,230,255,.7)}
+
+.app{position:relative;height:100vh;height:100dvh;margin:0 auto;display:flex;flex-direction:column;align-items:center;gap:8px;padding:14px 14px max(14px,env(safe-area-inset-bottom))}
+header{display:flex;flex-direction:column;align-items:center;gap:8px;z-index:2}
+h1{font-size:30px;font-weight:800;letter-spacing:.28em;margin-right:-.28em;background:linear-gradient(90deg,#35e6ff,#b57bff,#ff6ad5,#35e6ff);background-size:300% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 12px rgba(120,160,255,.65));animation:shine 7s linear infinite}
+.pill{display:flex;align-items:center;gap:7px;font-size:10px;letter-spacing:.35em;text-transform:uppercase;color:var(--dim)}
+.pill::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--c);box-shadow:0 0 9px var(--c);animation:pulse 1.4s infinite}
+.tools{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;font-size:11px}
+
+.stage{flex:1;min-height:0;width:100%;position:relative}
+#core{position:absolute;inset:0;width:100%;height:100%;cursor:pointer;touch-action:manipulation}
+#cam{position:absolute;right:0;top:0;width:min(150px,28vw);aspect-ratio:4/3;object-fit:cover;transform:scaleX(-1);border-radius:14px;border:1px solid var(--c);box-shadow:0 0 18px rgba(53,230,255,.45);display:none}
+#cam.live{display:block}
+
+.speech{width:min(760px,100%);height:112px;flex:none;overflow:auto;text-align:center;scrollbar-width:none;z-index:2}
+#you{color:var(--dim);font-size:12px;min-height:18px;overflow-wrap:anywhere}
+#reply{font-size:25px;font-weight:800;line-height:1.35;white-space:pre-line;overflow-wrap:anywhere;text-shadow:0 2px 10px #000}
+#reply.long{font-size:15px;font-weight:600}
+@media (max-width:620px){#reply{font-size:19px}.speech{height:124px}}
+#reply span{opacity:.12;transition:opacity .15s,color .3s}
+#reply span.lit{opacity:1}
+#reply span.now{color:#ffe14d}
+#reply a{color:var(--c);font-size:14px}
+
+.dock{display:flex;flex-direction:column;align-items:center;gap:8px;width:100%;z-index:2}
+.chips{display:flex;gap:6px;overflow-x:auto;max-width:100%;padding:2px;scrollbar-width:none;font-size:12px}
+form{display:flex;gap:7px;width:min(620px,100%)}
+#input{flex:1;min-width:0;padding:11px 16px}
+
+.panel{position:fixed;top:14px;bottom:14px;width:min(270px,82vw);background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px;display:flex;flex-direction:column;overflow:auto;z-index:10;backdrop-filter:blur(12px);transition:transform .35s,visibility .35s;visibility:hidden}
+#left{left:14px;transform:translateX(-115%)}
+#right{right:14px;transform:translateX(115%)}
+body.panels #left,body.panels #right{visibility:visible;transform:none}
+.panel h2{font-size:10px;letter-spacing:.3em;color:var(--c);margin-bottom:10px;border-bottom:1px solid var(--line);padding-bottom:6px}
+.stat{display:flex;justify-content:space-between;gap:8px;padding:5px 0}
+.stat span{color:var(--dim)}
+.stat b{font-weight:600;text-align:right;font-variant-numeric:tabular-nums}
+.bar{height:3px;background:rgba(53,230,255,.12);margin:2px 0 6px;flex:none}
+.bar i{display:block;height:100%;width:0;background:var(--c);transition:width .6s}
+#log{list-style:none;font-size:12px}
+#log li{padding:4px 0;border-bottom:1px solid rgba(120,220,255,.1);overflow-wrap:anywhere}
+#log time{color:var(--c);margin-right:6px}
+@media (max-width:620px){body.panels .panel{top:auto;height:42dvh;width:calc(50vw - 14px);padding:10px;font-size:11px}#left{left:8px}#right{right:8px}}
+
+#exitreel{display:none;position:fixed;top:10px;right:10px;z-index:12;opacity:.25;font-size:11px}
+body.reel .app{max-width:calc(100dvh * 9 / 16)}
+body.reel .tools,body.reel .dock,body.reel #you,body.reel .panel{display:none}
+body.reel #exitreel{display:block}
+body.reel .speech{height:150px}
+
+#boot{position:fixed;inset:0;z-index:30;background:radial-gradient(circle,#0a1a38,#01030a 70%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:20px;text-align:center;transition:opacity .7s,visibility .7s}
+#boot.done{opacity:0;visibility:hidden}
+#go{width:160px;height:160px;border-radius:50%;border:2px solid var(--c);font-weight:700;letter-spacing:.14em;white-space:normal;box-shadow:0 0 34px rgba(120,160,255,.6),inset 0 0 34px rgba(255,106,213,.3);animation:breathe 2.4s ease-in-out infinite}
+.privacy{max-width:340px;font-size:11px;color:var(--dim)}
+#bootlog{min-height:60px;color:var(--c);letter-spacing:.2em;font-size:12px}
+
+@keyframes pulse{50%{opacity:.35}}
+@keyframes breathe{50%{transform:scale(1.08)}}
+@keyframes shine{to{background-position:300% 0}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="sky" aria-hidden="true"></canvas>
+
+<div id="boot">
+  <button id="go" type="button">WAKE<br>VINAY AI</button>
+  <div id="bootlog" aria-live="polite"></div>
+  <p class="privacy">Questions you ask are sent to an AI service on Cloudflare. In Chrome, mic audio goes to Google for transcription. Camera video stays on your device. AI answers can be wrong.</p>
+</div>
+
+<div class="app">
+  <header>
+    <h1>VINAY AI</h1>
+    <div class="pill" id="state">standby</div>
+    <div class="tools">
+      <button type="button" id="cambtn" aria-pressed="false">📷 Camera</button>
+      <button type="button" id="talkbtn" aria-pressed="false">💬 Talk mode</button>
+      <button type="button" id="panelbtn" aria-pressed="false">📊 Panels</button>
+      <button type="button" id="reelbtn">🎬 Reel</button>
+    </div>
+  </header>
+
+  <div class="stage">
+    <canvas id="core" role="img" aria-label="VINAY AI hologram face. Click to make it react."></canvas>
+    <video id="cam" muted playsinline aria-label="Your camera preview"></video>
+  </div>
+
+  <div class="speech" aria-live="polite"><div id="you"></div><div id="reply"></div></div>
+
+  <div class="dock">
+    <div class="chips" id="chips"></div>
+    <form id="form">
+      <button type="button" id="mic" aria-pressed="false">🎤</button>
+      <input id="input" autocomplete="off" aria-label="Command" placeholder="Say something to VINAY AI…">
+      <button id="send">Send</button>
+    </form>
+  </div>
+</div>
+
+<section class="panel" id="left" aria-label="System">
+  <h2>SYSTEM</h2>
+  <div class="stat"><span>Time</span><b id="time">--:--</b></div>
+  <div class="stat"><span>Date</span><b id="date"></b></div>
+  <div class="stat"><span>Session</span><b id="uptime">00:00</b></div>
+  <div class="stat"><span>Network</span><b id="net">–</b></div>
+  <div class="stat"><span>Battery</span><b id="batt">n/a</b></div>
+  <div class="bar"><i id="battbar"></i></div>
+  <div class="stat"><span>CPU threads</span><b id="cpu">–</b></div>
+  <div class="stat"><span>Display</span><b id="screen">–</b></div>
+  <div class="stat"><span>Voice output</span><b id="vout">–</b></div>
+  <div class="stat"><span>Voice input</span><b id="vin">–</b></div>
+  <div class="stat"><span>Timer</span><b id="timer">off</b></div>
+  <div class="bar"><i id="timerbar"></i></div>
+  <div class="stat"><span>Notes</span><b id="notecount">0</b></div>
+</section>
+<section class="panel" id="right" aria-label="Activity">
+  <h2>ACTIVITY LOG</h2>
+  <ul id="log"></ul>
+</section>
+<button type="button" id="exitreel">Exit reel (Esc)</button>
+
+<script>
+const $ = id => document.getElementById(id);
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const store = {
+  get(k, d){ try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
+  set(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+};
+let state = 'standby', muted = false, pendingSearch = null, talkMode = false, silentRounds = 0;
+let notes = store.get('vinay-notes', []);
+if (!Array.isArray(notes)) notes = [];
+
+function setState(s){ state = s; $('state').textContent = s; }
+
+/* ---------- activity log ---------- */
+function log(text){
+  const li = document.createElement('li'), t = document.createElement('time');
+  t.textContent = new Date().toLocaleTimeString([], {hour12:false});
+  li.append(t, text);
+  $('log').prepend(li);
+  while ($('log').children.length > 60) $('log').lastChild.remove();
+}
+
+/* ---------- speech output ---------- */
+const synth = window.speechSynthesis;
+let voice = null, typing = 0, speakId = 0, doneTimer = 0;
+function pickVoice(){
+  const v = synth ? synth.getVoices() : [];
+  voice = v.find(x => /UK English Male|Daniel|George|Ryan/i.test(x.name))
+       || v.find(x => x.lang === 'en-GB') || v.find(x => x.lang.startsWith('en')) || v[0] || null;
+  $('vout').textContent = muted ? 'muted' : voice ? 'ready' : 'text only';
+}
+if (synth) synth.onvoiceschanged = pickVoice;
+pickVoice();
+
+function say(text, link){
+  const id = ++speakId, el = $('reply');
+  clearInterval(typing); clearTimeout(doneTimer);
+  synth?.cancel();
+  dropMic();
+  el.textContent = '';
+  el.classList.toggle('long', text.length > 90);
+  setState('speaking');
+  log('VINAY AI: ' + text);
+  if (/^(good |hi\b|hello|always a pleasure|why do|there are|i would tell|i asked)|love|happy/i.test(text)) mood('happy', 2500 + text.length * 40);
+  else if (/could not|cannot|beyond my|don't know/i.test(text)) mood('surprised', 1400);
+
+  const words = [], starts = [];
+  let at = 0;
+  for (const part of text.split(/(\s+)/)){
+    if (part.trim()){
+      const span = document.createElement('span');
+      span.textContent = part;
+      words.push(span); starts.push(at); el.append(span);
+    } else el.append(part);
+    at += part.length;
+  }
+
+  let typed = false, spoken = true, i = 0;
+  const finish = () => {
+    if (id !== speakId || !typed || !spoken || state !== 'speaking') return;
+    setState('standby');
+    words.at(-1)?.classList.remove('now');
+    if (talkMode) doneTimer = setTimeout(() => { if (talkMode && state === 'standby' && !rec) listen(); }, 350);
+  };
+  const light = n => {
+    while (i < Math.min(n, words.length)){
+      words[i - 1]?.classList.remove('now');
+      words[i].classList.add('lit', 'now');
+      const box = el.parentElement;
+      box.scrollTop = Math.max(0, words[i++].getBoundingClientRect().bottom - box.getBoundingClientRect().top + box.scrollTop - box.clientHeight + 4);
+      wordPulse = 1;
+    }
+    if (i >= words.length && !typed){
+      clearInterval(typing);
+      if (link){
+        const a = document.createElement('a');
+        a.href = link; a.target = '_blank'; a.rel = 'noopener noreferrer';
+        a.textContent = 'Open link ↗';
+        el.append('\n', a);
+      }
+      typed = true;
+      doneTimer = setTimeout(finish, 600);
+    }
+  };
+  typing = setInterval(() => light(i + 1), words.length > 20 ? 110 : 300);
+  if (reduced) light(words.length);
+
+  if (synth && voice && !muted){
+    spoken = false;
+    const u = new SpeechSynthesisUtterance(text);
+    u.voice = voice; u.rate = 1.02; u.pitch = 1;
+    u.onend = u.onerror = () => { spoken = true; light(words.length); finish(); };
+    u.onboundary = e => { if (id === speakId) light(starts.filter(s => s <= e.charIndex).length); };
+    synth.speak(u);
+    // some engines never fire onend
+    setTimeout(() => { spoken = true; finish(); }, 3000 + text.length * 90);
+  }
+}
+
+/* ---------- maths (no eval) ---------- */
+function calculate(src){
+  const tokens = src.match(/\d+\.?\d*|\.\d+|[-+*\/^()%]|\S/g) || [];
+  let p = 0;
+  const bad = () => { throw new Error('syntax'); };
+  const expr = () => { let v = term(); while (tokens[p] === '+' || tokens[p] === '-') v = tokens[p++] === '+' ? v + term() : v - term(); return v; };
+  const term = () => {
+    let v = unary();
+    while (['*','/','%'].includes(tokens[p])){
+      const op = tokens[p++], r = unary();
+      v = op === '*' ? v * r : op === '/' ? v / r : v % r;
+    }
+    return v;
+  };
+  const unary = () => tokens[p] === '-' ? (p++, -unary()) : tokens[p] === '+' ? (p++, unary()) : power();
+  const power = () => { const b = atom(); return tokens[p] === '^' ? (p++, b ** unary()) : b; };
+  const atom = () => {
+    const t = tokens[p++];
+    if (t === '('){ const v = expr(); if (tokens[p++] !== ')') bad(); return v; }
+    const n = Number(t);
+    return t !== undefined && Number.isFinite(n) ? n : bad();
+  };
+  const result = expr();
+  if (p !== tokens.length) bad();
+  return result;
+}
+function toExpression(q){
+  return q.replace(/^(what is|what's|calculate|compute|solve|how much is)\s+/, '')
+    .replace(/(\d),(?=\d{3})/g, '$1')
+    .replace(/square root of\s+(\d+\.?\d*)/g, '($1^0.5)')
+    .replace(/(\d+\.?\d*)\s*(%|percent)\s*of\s*/g, '($1/100)*')
+    .replace(/to the power of/g, '^')
+    .replace(/multiplied by|times|×/g, '*')
+    .replace(/(\d)\s*x\s*(?=\d)/g, '$1*')
+    .replace(/divided by|over|÷/g, '/')
+    .replace(/plus/g, '+').replace(/minus/g, '-').replace(/mod\b/g, '%')
+    .replace(/squared/g, '^2').replace(/cubed/g, '^3')
+    .replace(/[=\s]+$/, '').trim();
+}
+
+/* ---------- timer ---------- */
+let timerEnd = 0, timerLen = 0;
+const clockText = s => `${String(Math.floor(s / 60)).padStart(2,'0')}:${String(s % 60).padStart(2,'0')}`;
+function describe(s){
+  const parts = [[Math.floor(s / 3600),'hour'], [Math.floor(s % 3600 / 60),'minute'], [s % 60,'second']];
+  return parts.filter(x => x[0]).map(([n,u]) => `${n} ${u}${n > 1 ? 's' : ''}`).join(' ');
+}
+function beep(){
+  try {
+    const a = audio();
+    [0, .3, .6].forEach(t => {
+      const o = a.createOscillator(), g = a.createGain();
+      o.frequency.value = 880; g.gain.value = .12;
+      o.connect(g).connect(a.destination);
+      o.start(a.currentTime + t); o.stop(a.currentTime + t + .18);
+    });
+  } catch {}
+}
+let ctxAudio = null;
+function audio(){ ctxAudio ||= new AudioContext(); ctxAudio.resume(); return ctxAudio; }
+
+/* ---------- commands ---------- */
+const SITES = {youtube:'youtube.com', instagram:'instagram.com', google:'google.com', github:'github.com', gmail:'mail.google.com', wikipedia:'wikipedia.org', reddit:'reddit.com', maps:'maps.google.com', 'stack overflow':'stackoverflow.com', whatsapp:'web.whatsapp.com'};
+const JOKES = [
+  'Why do programmers prefer dark mode? Because light attracts bugs.',
+  'I would tell you a UDP joke, but you might not get it.',
+  'There are 10 kinds of people: those who understand binary and those who do not.',
+  'I asked my hologram for a joke. It said it could not face it.'
+];
+let jokeAt = 0;
+
+function openUrl(url, message){
+  const w = window.open('about:blank', '_blank');
+  if (w){ w.opener = null; w.location = url; say(message, url); }
+  else say(message + ' If no tab appeared, use the link below.', url);
+}
+const searchUrl = q => 'https://www.google.com/search?q=' + encodeURIComponent(q);
+
+const commands = [
+  [/^(smile|be happy|show me a smile)$/, () => { mood('happy', 4000); say('Like this? I am happy to see you.'); }],
+  [/^(wink|wink at me)$/, () => { wink(); say('Just between us.'); }],
+  [/^(surprise me|be surprised|act surprised)$/, () => { mood('surprised', 3500); say('Wow! I did not see that coming.'); }],
+  [/^(sleep|go to sleep|good night)$/, () => { say('Good night. Wake me when you need me.'); setTimeout(() => mood('sleepy', 20000), 2500); }],
+  [/^wake up$/, () => { mood('surprised', 1500); say('I am awake!'); }],
+  [/^(camera|turn on (the )?camera|camera on|look at me|can you see me)$/, () => {
+    if (seen.face) return say('Yes, I can see you.');
+    if (seen.on) return say('The camera is on, but I cannot see a face yet.');
+    say('Opening my eyes.'); startCamera();
+  }],
+  [/^(camera off|turn off (the )?camera)$/, () => { stopCamera(); say('Camera off.'); }],
+  [/^(stop listening|talk mode off|goodbye|bye)$/, () => { setTalk(false); say('Talk soon. Bye!'); }],
+  [/^reel( mode)?$/, () => { setReel(true); say('Reel mode. Press escape to exit, or space to talk.'); }],
+  [/^(yes|yeah|yep|sure|do it)$/, () => {
+    if (!pendingSearch) return say('Yes to what, exactly? I have nothing pending.');
+    openUrl(searchUrl(pendingSearch), 'Searching now.');
+    pendingSearch = null;
+  }],
+  [/^(no|nope|never ?mind)$/, () => { pendingSearch = null; say('Very well.'); }],
+  [/^(hi|hello|hey|good (morning|afternoon|evening))\b.{0,15}$/, () => say(`${greeting()} How may I help?`)],
+  [/^(help|commands|what can you do)$/, () => say('Ask me anything, or try: smile · wink · surprise me · look at me · reel mode · time · date · calculate 15% of 240 · set a timer for 2 minutes · cancel timer\nnote buy milk · show notes · clear notes · open youtube · search for Mars\njoke · status · mute · unmute')],
+  [/^(who are you|what('s| is) your name)$/, () => say('I am VINAY AI, your hologram assistant. Ask me anything.')],
+  [/^how are you( doing| today)?$/, () => say('I am feeling bright today, thank you for asking.')],
+  [/^(thanks|thank you)\b/, () => say('Always a pleasure.')],
+  [/^(cancel|stop|clear) (the )?timer$/, () => {
+    const had = timerEnd; timerEnd = 0;
+    say(had ? 'Timer cancelled.' : 'There is no timer running.');
+  }],
+  [/^((set|start)\b.*\btimer\b|timer\b)/, q => {
+    let s = 0;
+    for (const [, n, u] of q.matchAll(/(\d+\.?\d*)\s*(hour|hr|minute|min|second|sec)/g))
+      s += n * (u[0] === 'h' ? 3600 : u[0] === 'm' ? 60 : 1);
+    s = Math.round(s);
+    if (!s || s > 86400) return say('Give me a duration up to 24 hours, such as “set a timer for 90 seconds”.');
+    timerLen = s; timerEnd = Date.now() + s * 1000;
+    audio();
+    say(`Timer set for ${describe(s)}.`);
+  }],
+  [/^(?:take a note|note|remember)(?: that)?[:\s]+(.+)/, (q, m, raw) => {
+    const text = raw.replace(/^(?:take a note|note|remember)(?: that)?[:\s]+/i, '');
+    notes.push(text); saveNotes();
+    say(`Noted: ${text}`);
+  }],
+  [/^(show |read |list )?(my )?notes$/, () => say(notes.length ? notes.map((n, i) => `${i + 1}. ${n}`).join('\n') : 'You have no notes yet.')],
+  [/^(clear|delete) (all )?(my )?notes$/, () => { notes = []; saveNotes(); say('All notes cleared.'); }],
+  [/^(?:search(?: for)?|google|look up)\s+(.+)/, (q, m) => openUrl(searchUrl(m[1]), `Searching for ${m[1]}.`)],
+  [/^(?:open|launch|go to)\s+(.+)/, (q, m) => {
+    const name = m[1].trim();
+    const host = Object.hasOwn(SITES, name) ? SITES[name] : /^[a-z0-9-]+(\.[a-z0-9-]+)+(\/\S*)?$/.test(name) ? name : null;
+    if (host) openUrl('https://' + host, `Opening ${name}.`);
+    else { pendingSearch = name; say(`I don't know a site called ${name}. Shall I search for it?`); }
+  }],
+  [/^(joke|tell (me )?(a|another) joke)$/, () => say(JOKES[jokeAt++ % JOKES.length])],
+  [/^((system |battery )?status|diagnostics|battery)$/, () => say(`Network ${$('net').textContent}. Battery ${$('batt').textContent}. ${$('cpu').textContent} CPU threads. Session running ${$('uptime').textContent}.`)],
+  [/^(mute|be quiet|silence)$/, () => { muted = true; pickVoice(); say('Voice muted.'); }],
+  [/^unmute$/, () => { muted = false; pickVoice(); say('Voice restored.'); }],
+  [/^(clear|clear (the )?(log|screen))$/, () => { $('log').textContent = ''; say('Log cleared.'); }],
+  [/^(time|what time is it( now)?|what('s| is)? ?(the )?time( now| is it)?)$/, () => say(`It is ${new Date().toLocaleTimeString([], {hour:'numeric', minute:'2-digit'})}.`)],
+  [/^(date|today|what day is (it|today)|(what('s| is) )?(the |today's )?date( today)?)$/, () => say(`Today is ${new Date().toLocaleDateString([], {weekday:'long', day:'numeric', month:'long', year:'numeric'})}.`)]
+];
+
+function saveNotes(){ store.set('vinay-notes', notes); $('notecount').textContent = notes.length; }
+function greeting(){
+  const h = new Date().getHours();
+  return h < 12 ? 'Good morning.' : h < 18 ? 'Good afternoon.' : 'Good evening.';
+}
+
+function respond(raw){
+  const q = raw.toLowerCase().replace(/^(hey |hi |ok |okay )?vinay\b( ai\b)?[,\s]*/, '').replace(/^please\s+/, '').replace(/[?!.\s]+$/, '').trim();
+  const clean = raw.replace(/^(hey |hi |ok |okay )?vinay\b( ai\b)?[,\s]*/i, '').replace(/^please\s+/i, '').trim();
+  if (!q) { mood('listening'); return say('Yes? I am listening.'); }
+
+  const e = toExpression(q);
+  if (/\d/.test(e) && /^[\d\s.+\-*\/^()%]+$/.test(e) && /[+\-*\/^%]/.test(e)){
+    try {
+      const v = calculate(e);
+      return say(Number.isFinite(v) ? `The answer is ${+v.toPrecision(12)}.` : 'That has no finite answer. Check for division by zero.');
+    } catch { return say('I could not parse that calculation.'); }
+  }
+  for (const [re, run] of commands){
+    const m = q.match(re);
+    if (m) return run(q, m, clean);
+  }
+  askAI(clean);
+}
+
+/* ---------- AI brain ---------- */
+let AI_URL = 'https://vinay-ai.vinaysalgotra.workers.dev';
+let chat = [], aiRun = 0;
+async function askAI(question){
+  const run = ++aiRun;
+  const offline = why => { pendingSearch = question; say(why + ' Shall I search the web for it?', searchUrl(question)); };
+  if (!/^https?:\/\//.test(AI_URL)) return offline('My AI brain is not connected yet.');
+  setState('thinking');
+  const messages = [...chat, {role:'user', content:question}];
+  let res, data;
+  try {
+    res = await fetch(AI_URL, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({messages}), signal:AbortSignal.timeout(20000)});
+    data = await res.json();
+  } catch (err){
+    console.warn('AI request failed:', err);
+    if (run === aiRun) offline('I cannot reach my AI brain.');
+    return;
+  }
+  if (run !== aiRun) return;                       // a newer question replaced this one
+  if (res.status === 429) return offline('I am getting too many questions at once.');
+  if (!res.ok || typeof data.reply !== 'string') return offline('My AI brain is unavailable right now.');
+  const answer = data.reply.replace(/[*_`#]/g, '').slice(0, 700);
+  chat = [...messages, {role:'assistant', content:answer}].slice(-6);
+  say(answer);
+}
+
+function submit(text){
+  text = text.trim().slice(0, 300);
+  if (!text) return;
+  speakId++; clearInterval(typing); synth?.cancel(); dropMic(); forcedUntil = 0; lastActive = performance.now(); aiRun++;
+  $('you').textContent = '› ' + text;
+  $('reply').textContent = '';
+  log('YOU: ' + text);
+  setState('thinking');
+  clearTimeout(submit.t);
+  submit.t = setTimeout(() => respond(text), 450);
+}
+
+/* ---------- speech input ---------- */
+const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null, micStream = null, analyser = null;
+$('vin').textContent = Recognition ? 'available' : 'unsupported';
+
+function setTalk(on){
+  talkMode = on; silentRounds = 0;
+  $('talkbtn').classList.toggle('on', on); $('talkbtn').setAttribute('aria-pressed', String(on));
+}
+function micOff(){
+  rec = null; stopMeter();
+  $('mic').classList.remove('on'); $('mic').setAttribute('aria-pressed', 'false');
+}
+function dropMic(){
+  const r = rec;
+  if (!r) return;
+  r.dropped = true; micOff(); r.abort();
+}
+async function meter(){
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({audio:true});
+    if (!rec){ stream.getTracks().forEach(t => t.stop()); return; }
+    micStream = stream;
+    analyser = audio().createAnalyser();
+    analyser.fftSize = 128;
+    audio().createMediaStreamSource(stream).connect(analyser);
+  } catch {}
+}
+function stopMeter(){
+  micStream?.getTracks().forEach(t => t.stop());
+  micStream = analyser = null;
+}
+function listen(){
+  if (rec){ rec.stop(); return; }
+  if (!Recognition) { setTalk(false); return say('This browser has no speech recognition. Please type instead, or open me in Google Chrome.'); }
+  speakId++; aiRun++; clearInterval(typing); synth?.cancel();
+  const r = new Recognition();
+  r.lang = navigator.language?.startsWith('en') ? navigator.language : 'en-US';
+  r.interimResults = true;
+  let final = '', error = '';
+  r.onresult = e => {
+    const text = [...e.results].map(x => x[0].transcript).join('');
+    $('you').textContent = '› ' + text;
+    if (e.results[e.results.length - 1].isFinal) final = text;
+  };
+  r.onerror = e => { error = e.error; };
+  r.onend = () => {
+    if (r.dropped) return;
+    micOff();
+    if (final){ silentRounds = 0; return submit(final); }
+    setState('standby');
+    if (talkMode && (!error || error === 'no-speech') && ++silentRounds < 5){
+      setTimeout(() => { if (talkMode && state === 'standby' && !rec) listen(); }, 300);
+      return;
+    }
+    setTalk(false);
+    const why = {
+      'not-allowed':'Microphone access was refused. Allow it in the address bar, or type instead.',
+      'service-not-allowed':'This browser will not provide speech recognition. Please type instead.',
+      'network':'The speech service is unreachable. This is common in Chromium; try Google Chrome, or type instead.',
+      'audio-capture':'I cannot find a microphone.',
+      'no-speech':'I did not hear anything.'
+    }[error];
+    if (why) say(why);
+  };
+  try { r.start(); } catch { setTalk(false); return say('The microphone could not start.'); }
+  rec = r;
+  $('mic').classList.add('on'); $('mic').setAttribute('aria-pressed', 'true');
+  $('reply').textContent = '';
+  setState('listening');
+  meter();
+}
+
+/* ---------- controls ---------- */
+$('form').onsubmit = e => { e.preventDefault(); submit($('input').value); $('input').value = ''; };
+$('mic').onclick = listen;
+for (const c of ['Smile','Wink','Surprise me','Joke','Who are you','Time','Set a timer for 1 minute','Help']){
+  const b = document.createElement('button');
+  b.type = 'button'; b.textContent = c; b.onclick = () => submit(c);
+  $('chips').append(b);
+}
+
+/* ---------- readings ---------- */
+const started = Date.now();
+function tick(){
+  const now = new Date();
+  $('time').textContent = now.toLocaleTimeString([], {hour12:false});
+  $('date').textContent = now.toLocaleDateString([], {weekday:'short', day:'2-digit', month:'short', year:'numeric'});
+  $('uptime').textContent = clockText(Math.floor((now - started) / 1000));
+  $('net').textContent = navigator.onLine ? 'online' : 'offline';
+  $('screen').textContent = `${innerWidth}×${innerHeight}`;
+  if (timerEnd){
+    const left = Math.max(0, Math.ceil((timerEnd - now) / 1000));
+    $('timer').textContent = clockText(left);
+    $('timerbar').style.width = (left / timerLen * 100) + '%';
+    if (!left){ timerEnd = 0; beep(); say('Time is up. Your timer has finished.'); }
+  } else { $('timer').textContent = 'off'; $('timerbar').style.width = '0'; }
+}
+$('cpu').textContent = navigator.hardwareConcurrency || 'n/a';
+$('notecount').textContent = notes.length;
+setInterval(tick, 250); tick();
+navigator.getBattery?.().then(b => {
+  const show = () => {
+    $('batt').textContent = Math.round(b.level * 100) + '%' + (b.charging ? ' ⚡' : '');
+    $('battbar').style.width = b.level * 100 + '%';
+  };
+  b.onlevelchange = b.onchargingchange = show; show();
+}).catch(() => {});
+
+/* ---------- face model ---------- */
+const core = $('core'), cx = core.getContext('2d'), sky = $('sky'), sx = sky.getContext('2d');
+const lerp = (a, b, k) => a + (b - a) * k;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const smooth = (a, b, v) => { const k = clamp((v - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
+const blob = (x, y, px, py, rx, ry) => Math.exp(-(((x - px) / rx) ** 2 + ((y - py) / ry) ** 2));
+
+// [height, half width, half depth]
+const PROFILE = [[-1.25,.08,.08],[-1.17,.40,.42],[-1,.65,.68],[-.72,.81,.83],[-.35,.85,.85],[0,.82,.82],[.3,.76,.79],[.55,.66,.75],[.8,.50,.69],[.98,.33,.62],[1.1,.14,.50]];
+function profile(y){
+  let i = 1;
+  while (i < PROFILE.length - 1 && PROFILE[i][0] < y) i++;
+  const a = PROFILE[i - 1], b = PROFILE[i], k = clamp((y - a[0]) / (b[0] - a[0]), 0, 1);
+  return [lerp(a[1], b[1], k), lerp(a[2], b[2], k)];
+}
+function relief(x, y){
+  const nose = Math.exp(-((x / (.07 + .06 * smooth(-.1, .3, y))) ** 2)) * smooth(-.25, .25, y) * (1 - smooth(.27, .36, y)) * .27;
+  return nose
+    - .16 * (blob(x, y, .32, -.13, .17, .11) + blob(x, y, -.32, -.13, .17, .11))
+    + .07 * blob(x, y, 0, -.31, .55, .08)
+    + .06 * (blob(x, y, .46, .14, .18, .14) + blob(x, y, -.46, .14, .18, .14))
+    + .07 * blob(x, y, 0, .56, .22, .09)
+    + .09 * blob(x, y, 0, .94, .2, .12);
+}
+function surfZ(x, y){
+  const [w, d] = profile(y);
+  return d * Math.pow(Math.max(0, 1 - Math.min(1, Math.abs(x / w)) ** 2), .5) + relief(x, y);
+}
+
+const skin = [];
+const seed = () => ({sx:(Math.random() - .5) * 7, sy:(Math.random() - .5) * 7, sz:(Math.random() - .5) * 4, ph:Math.random() * 6.28});
+for (let y = -1.24; y <= 1.1; y += .036){
+  const [w, d] = profile(y), n = Math.max(8, Math.round((w + d) * 64));
+  for (let i = 0; i < n; i++){
+    const a = (i + .5) / n * Math.PI * 2 - Math.PI;
+    if (Math.abs(a) > 2.1 && i % 2) continue;              // sparser at the back
+    const x = w * Math.sin(a), front = Math.cos(a);
+    const z = d * front + (front > 0 ? relief(x, y) * front : 0);
+    if (front > .3 && ((Math.abs(Math.abs(x) - .32) / .17) ** 2 + ((y + .12) / .085) ** 2 < 1 || (x / .26) ** 2 + ((y - .57) / .09) ** 2 < 1)) continue;
+    skin.push({x, y, z, rim:Math.abs(Math.sin(a)), ...seed()});
+  }
+}
+for (let y = .88; y <= 1.75; y += .055){                    // neck and shoulders
+  const flare = smooth(1.35, 1.8, y), w = .36 + flare * .75, d = .34 + flare * .12;
+  for (let i = 0; i < 46; i++){
+    const a = (i + .5) / 46 * Math.PI * 2;
+    const x = w * Math.sin(a), z = d * Math.cos(a) - .1;
+    if (y < 1.12 && z > 0) continue;
+    skin.push({x, y, z, rim:Math.abs(Math.sin(a)), fade:1 - smooth(1.15, 1.78, y) * .85, ...seed()});
+  }
+}
+const featureSeeds = Array.from({length:700}, seed);
+const dust = Array.from({length:90}, () => ({x:Math.random(), y:Math.random(), v:.00002 + Math.random() * .00009, r:.5 + Math.random() * 1.6}));
+
+/* ---------- mood and attention ---------- */
+const MOODS = {
+  neutral:  {color:[53,230,255],  smile:.15, brow:0,   lid:1,   open:0},
+  happy:    {color:[255,110,215], smile:1,   brow:.35, lid:.72, open:.12},
+  surprised:{color:[255,205,80],  smile:0,   brow:1,   lid:1.4, open:.65},
+  thinking: {color:[170,120,255], smile:-.1, brow:.4,  lid:.75, open:0},
+  listening:{color:[80,255,185],  smile:.3,  brow:.35, lid:1.12,open:0},
+  sleepy:   {color:[85,125,230],  smile:0,   brow:-.2, lid:.14, open:.04}
+};
+const face = {color:[53,230,255], smile:.15, brow:0, lid:1, open:0, yaw:0, pitch:0, gx:0, gy:0, blinkL:0, blinkR:0};
+let forced = null, forcedUntil = 0, born = 0, lastActive = performance.now(), wordPulse = 0;
+let pointer = {x:0, y:0, at:0}, nextBlink = 2000, blinkAt = -1e4, winkAt = -1e4, glance = {x:0, y:0, until:0};
+const seen = {on:false, face:false, x:0, y:0, smile:0, open:0, brow:0, blinkL:0, blinkR:0, lastSeen:0, since:0};
+
+function mood(name, ms = 2600){ forced = name; forcedUntil = performance.now() + ms; lastActive = performance.now(); }
+function wink(){ winkAt = performance.now(); mood('happy', 1600); }
+function currentMood(now){
+  if (now < forcedUntil) return forced;
+  if (state === 'listening') return 'listening';
+  if (state === 'thinking') return 'thinking';
+  if (state === 'speaking') return 'neutral';
+  if (seen.on && !seen.face && now - seen.lastSeen > 8000) return 'sleepy';
+  if (!seen.face && now - lastActive > 45000) return 'sleepy';
+  return 'neutral';
+}
+addEventListener('pointermove', e => {
+  pointer = {x:clamp(e.clientX / innerWidth * 2 - 1, -1, 1), y:clamp(e.clientY / innerHeight * 2 - 1, -1, 1), at:performance.now()};
+  lastActive = pointer.at;
+});
+addEventListener('pointerdown', () => { lastActive = performance.now(); });
+addEventListener('keydown', () => { lastActive = performance.now(); });
+
+const POKES = [['surprised','Hey! That tickles.'], ['happy','You found my happy button.'], ['wink','Looking good today.'], ['surprised','Whoa! I felt that.']];
+let pokeAt = 0;
+core.onclick = () => {
+  const [m, line] = POKES[pokeAt++ % POKES.length];
+  if (m === 'wink') wink(); else mood(m);
+  if (state === 'standby') say(line);
+};
+
+/* ---------- drawing ---------- */
+function fit(c, ctx){
+  const d = Math.min(devicePixelRatio || 1, 2), w = c.clientWidth, h = c.clientHeight;
+  if (c.width !== Math.round(w * d) || c.height !== Math.round(h * d)){ c.width = Math.round(w * d); c.height = Math.round(h * d); }
+  ctx.setTransform(d, 0, 0, d, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  return [w, h];
+}
+
+const wave = new Uint8Array(64);
+let last = 0, energy = 0;
+
+function frame(ms){
+  const dt = Math.min(50, ms - last); last = ms;
+  const now = performance.now(), t = reduced ? 0 : ms / 1000;
+  const name = currentMood(now), m = MOODS[name];
+  const ease = k => 1 - Math.pow(1 - k, dt / 16.7);
+
+  // mouth and sound energy
+  let talk = 0;
+  if (state === 'speaking'){
+    wordPulse *= .9;
+    talk = Math.abs(Math.sin(now / 1000 * 11) * Math.sin(now / 1000 * 4.3)) * .7 + wordPulse * .3;
+  }
+  if (analyser){
+    analyser.getByteFrequencyData(wave);
+    energy = lerp(energy, Math.min(1, wave.reduce((a, b) => a + b, 0) / 64 / 100), .3);
+  } else energy = lerp(energy, talk, .25);
+
+  // where to look
+  let lx = 0, ly = 0;
+  if (seen.face){ lx = seen.x; ly = seen.y; }
+  else if (now - pointer.at < 4000){ lx = pointer.x; ly = pointer.y; }
+  else if (name !== 'sleepy'){
+    if (now > glance.until) glance = {x:(Math.random() - .5) * .9, y:(Math.random() - .5) * .35, until:now + 1500 + Math.random() * 2500};
+    lx = glance.x; ly = glance.y;
+  }
+  if (name === 'thinking'){ lx = .45; ly = -.65; }
+  if (name === 'sleepy') ly = .7;
+  face.gx = lerp(face.gx, lx, ease(.2));  face.gy = lerp(face.gy, ly, ease(.2));
+  face.yaw = lerp(face.yaw, lx * .5 + Math.sin(t * .7) * .05, ease(.07));
+  face.pitch = lerp(face.pitch, ly * .24 + Math.sin(t * .9) * .025, ease(.07));
+
+  const mirror = seen.face && state === 'standby' && now >= forcedUntil;
+  face.smile = lerp(face.smile, mirror ? Math.max(m.smile, seen.smile * 1.3) : m.smile, ease(.12));
+  face.brow = lerp(face.brow, mirror ? Math.max(m.brow, seen.brow * 1.5) : m.brow, ease(.15));
+  face.lid = lerp(face.lid, m.lid, ease(.12));
+  face.open = lerp(face.open, state === 'speaking' ? talk : mirror ? seen.open * 1.2 : m.open, ease(.4));
+  face.color = face.color.map((v, i) => lerp(v, m.color[i], ease(.07)));
+
+  if (now > nextBlink){ blinkAt = now; nextBlink = now + 2000 + Math.random() * 3500; }
+  const shut = at => Math.max(0, 1 - Math.abs(now - at - 90) / 90);
+  face.blinkL = Math.max(shut(blinkAt), mirror ? seen.blinkL : 0);
+  face.blinkR = Math.max(shut(blinkAt), Math.max(0, 1 - Math.abs(now - winkAt - 220) / 220) * 1.6, mirror ? seen.blinkR : 0);
+
+  const rgb = face.color.map(Math.round).join(',');
+  document.documentElement.style.setProperty('--c', `rgb(${rgb})`);
+
+  const [sw, sh] = fit(sky, sx);
+  sx.fillStyle = `rgba(${rgb},.4)`;
+  for (const p of dust){
+    if (!reduced) p.y = (p.y - p.v * dt + 1) % 1;
+    sx.beginPath(); sx.arc(p.x * sw, p.y * sh, p.r, 0, 7); sx.fill();
+  }
+
+  const [w, h] = fit(core, cx);
+  const R = Math.max(10, Math.min(w / 2.4, h / 2.9));
+  const ox = w / 2, oy = h / 2 - R * .17 + Math.sin(t * 1.6) * R * .012;
+  const build = reduced ? 1 : born ? smooth(0, 1, (now - born) / 2600) : 0;
+
+  const aura = cx.createRadialGradient(ox, oy, 0, ox, oy, R * 1.8);
+  aura.addColorStop(0, `rgba(${rgb},${.16 + energy * .12})`); aura.addColorStop(1, `rgba(${rgb},0)`);
+  cx.fillStyle = aura; cx.fillRect(0, 0, w, h);
+
+  cx.globalCompositeOperation = 'lighter';
+  const ring = (r, from, len, alpha, width) => {
+    cx.beginPath(); cx.arc(ox, oy, r, from, from + len);
+    cx.strokeStyle = `rgba(${rgb},${alpha * build})`; cx.lineWidth = width; cx.stroke();
+  };
+  for (let i = 0; i < 3; i++){
+    ring(R * 1.38, t * .35 + i * 2.094, 1.1, .35, 1.5);
+    ring(R * 1.48, -t * .22 + i * 2.094, .5, .5, 3);
+  }
+
+  const cyaw = Math.cos(face.yaw), syaw = Math.sin(face.yaw), cp = Math.cos(face.pitch), sp = Math.sin(face.pitch);
+  const buckets = Array.from({length:10}, () => []);
+  const scan = ((t * .55) % 1) * 3.6 - 1.6;
+  const put = (x, y, z, s, alpha, size) => {
+    if (build < 1){ x = lerp(s.sx, x, build); y = lerp(s.sy, y, build); z = lerp(s.sz, z, build); }
+    const x1 = x * cyaw + z * syaw, z1 = z * cyaw - x * syaw;
+    const y1 = y * cp + z1 * sp, z2 = z1 * cp - y * sp;
+    const k = 4.2 / (4.2 - z2);
+    const depth = clamp((z2 + .55) / 1.2, .07, 1);
+    const a = clamp(alpha * depth, 0, 1);
+    if (a > .03) buckets[Math.min(9, a * 10 | 0)].push(ox + x1 * k * R, oy + y1 * k * R, size * k);
+  };
+
+  const dot = Math.max(1.1, R / 140);
+  for (const p of skin){
+    let {x, y, z} = p;
+    const jaw = smooth(.55, .75, y) * (1 - smooth(1, 1.25, y)) * Math.max(0, z);
+    y += jaw * face.open * .17;
+    const cheek = blob(x, y, .34, .45, .22, .2) + blob(x, y, -.34, .45, .22, .2);
+    y -= cheek * face.smile * .045;
+    z += Math.sin(t * 2 + p.ph) * .006;
+    const sweep = reduced ? 0 : Math.max(0, 1 - Math.abs(p.y - scan) * 9) * .55;
+    const light = (.46 + p.rim ** 3 * .55 + Math.max(0, relief(p.x, p.y)) * 1.6 + sweep) * (p.fade ?? 1);
+    put(x, y, z, p, light, dot * (1 + sweep));
+  }
+
+  // bright facial features
+  let n = 0;
+  const mark = (x, y, alpha = 1.1, size = 1.5, lift = .035) => put(x, y, surfZ(x, y) + lift, featureSeeds[n++ % 700], alpha, dot * size);
+
+  for (const side of [-1, 1]){
+    const ex = side * .32, ey = -.12;
+    const blink = side < 0 ? face.blinkL : face.blinkR;
+    const open = .075 * face.lid * clamp(1 - blink, 0, 1);
+    const lidTop = u => ey - Math.sin(u * Math.PI) * open;
+    const lidBottom = u => ey + Math.sin(u * Math.PI) * open * .6;
+    for (let i = 0; i <= 34; i++){
+      const u = i / 34, x = ex + (u - .5) * .31;
+      mark(x, lidTop(u), 1.2, 1.5);
+      mark(x, lidBottom(u), .9, 1.2);
+    }
+    const ix = ex + clamp(face.gx, -1, 1) * .06, iy = ey + clamp(face.gy, -1, 1) * .025;
+    for (const [rad, count, size] of [[.062, 28, 1.5], [.043, 18, 1.1], [.014, 8, 2.2]])
+      for (let i = 0; i < count; i++){
+        const a = i / count * Math.PI * 2, x = ix + Math.cos(a) * rad, y = iy + Math.sin(a) * rad;
+        const u = clamp((x - ex) / .31 + .5, 0, 1);
+        if (y >= lidTop(u) && y <= lidBottom(u)) mark(x, y, 1.3, size, .05);
+      }
+    for (let i = 0; i <= 26; i++){
+      const u = i / 26, x = side * (.13 + u * .4);
+      let y = -.29 - Math.sin(u * 2.4) * .055 - face.brow * .065;
+      if (name === 'thinking' && side > 0) y -= .055;
+      mark(x, y, 1, 1.6);
+      mark(x, y + .022, .7, 1.2);
+    }
+  }
+  for (let i = 0; i <= 30; i++){                              // nose
+    const u = i / 30 * 2 - 1;
+    mark(u * .14, .31 - u * u * .06, .8, 1.2);
+    if (i < 14) mark(0, -.12 + i * .028, .5, 1);
+  }
+  const mouthW = .24 + face.smile * .045 - face.open * .035, my = .55, open = face.open;
+  for (let i = 0; i <= 44; i++){
+    const u = i / 44 * 2 - 1, x = u * mouthW, bell = 1 - u * u;
+    const corner = my - face.smile * .075 * u * u + face.smile * .025;
+    const bow = Math.exp(-(((Math.abs(u) - .28) / .2) ** 2)) * .022;
+    mark(x, corner - bell * .03 - bow - open * bell * .035, 1.2, 1.5, .05);      // upper lip
+    mark(x, corner - open * bell * .02, 1, 1.2, .04);
+    mark(x, corner + bell * (.008 + open * .15), 1, 1.2, .04);
+    mark(x, corner + bell * (.065 + open * .16), 1.2, 1.5, .05);                 // lower lip
+  }
+
+  buckets.forEach((list, i) => {
+    cx.fillStyle = `rgba(${rgb},${(i + 1) / 10})`;
+    for (let j = 0; j < list.length; j += 3){
+      const s = list[j + 2];
+      cx.fillRect(list[j] - s / 2, list[j + 1] - s / 2, s, s);
+    }
+  });
+
+  // sound wave under the face
+  if (build === 1 && (state === 'speaking' || state === 'listening')){
+    const base = Math.min(h - R * .14, oy + R * 1.72);
+    cx.fillStyle = `rgba(${rgb},.75)`;
+    for (let i = -24; i <= 24; i++){
+      const v = analyser ? wave[Math.abs(i)] / 255 : energy * Math.abs(Math.sin(i * .55 + t * 9));
+      const bh = 2 + v * R * .24 * (1 - Math.abs(i) / 28);
+      cx.fillRect(ox + i * R * .045 - 1.5, base - bh / 2, 3, bh);
+    }
+  }
+  if (timerEnd) ring(R * 1.56, -Math.PI / 2, Math.PI * 2 * Math.max(0, (timerEnd - Date.now()) / 1000 / timerLen), 1, 3);
+  cx.globalCompositeOperation = 'source-over';
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+/* ---------- camera tracking ---------- */
+const MP = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+const MODEL = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
+let landmarker = null, camStream = null, camRun = 0, lastGreet = -1e5, lastCompliment = -1e5, smilingSince = 0;
+
+async function loadLandmarker(){
+  if (landmarker) return landmarker;
+  const {FaceLandmarker, FilesetResolver} = await import(MP + '/vision_bundle.mjs');
+  const files = await FilesetResolver.forVisionTasks(MP + '/wasm');
+  const make = delegate => FaceLandmarker.createFromOptions(files, {
+    baseOptions:{modelAssetPath:MODEL, delegate}, runningMode:'VIDEO', numFaces:1, outputFaceBlendshapes:true
+  });
+  landmarker = await make('GPU').catch(() => make('CPU'));
+  return landmarker;
+}
+function stopCamera(){
+  camRun++;
+  camStream?.getTracks().forEach(x => x.stop());
+  camStream = null; seen.on = seen.face = false; seen.since = 0;
+  $('cam').classList.remove('live'); $('cam').srcObject = null;
+  $('cambtn').classList.remove('on'); $('cambtn').setAttribute('aria-pressed', 'false');
+  $('cambtn').textContent = '📷 Camera';
+}
+async function startCamera(){
+  const run = ++camRun, video = $('cam');
+  $('cambtn').textContent = '📷 Loading…';
+  $('cambtn').classList.add('on'); $('cambtn').setAttribute('aria-pressed', 'true');
+  let step = 'camera';
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({video:{width:640, height:480, facingMode:'user'}});
+    if (run !== camRun) return stream.getTracks().forEach(x => x.stop());
+    camStream = stream; video.srcObject = stream;
+    await video.play();
+    video.classList.add('live');
+    step = 'library';
+    await loadLandmarker();
+    if (run !== camRun) return;
+  } catch (err){
+    if (run !== camRun) return;
+    console.warn('Camera setup failed:', err);
+    stopCamera();
+    say(step === 'camera' ? 'I could not open your camera. Check that it is connected and allowed.' : 'I could not load face tracking. Check your internet connection and try again.');
+    return;
+  }
+  $('cambtn').textContent = '📷 Camera on';
+  seen.on = true; seen.lastSeen = performance.now(); lastActive = seen.lastSeen;
+  let frameTime = -1;
+  const track = () => {
+    if (run !== camRun) return;
+    const now = performance.now();
+    if (video.readyState >= 2 && video.currentTime !== frameTime){
+      frameTime = video.currentTime;
+      try { onFace(landmarker.detectForVideo(video, now), now); }
+      catch (err){ console.warn(err); stopCamera(); say('Face tracking stopped unexpectedly.'); return; }
+    }
+    setTimeout(track, 50);
+  };
+  track();
+}
+function onFace(result, now){
+  const points = result.faceLandmarks?.[0];
+  if (!points){ seen.face = false; smilingSince = 0; return; }
+  const shapes = Object.fromEntries((result.faceBlendshapes?.[0]?.categories || []).map(c => [c.categoryName, c.score]));
+  const avg = (a, b) => ((shapes[a] || 0) + (shapes[b] || 0)) / 2;
+  if (!seen.face && now - seen.lastSeen > 5000 || !seen.since){
+    seen.since = now;
+    if (state === 'standby' && now - lastGreet > 20000){
+      lastGreet = now; mood('happy');
+      say('Oh, hi there! I can see you now.');
+    }
+  }
+  seen.face = true; seen.lastSeen = lastActive = now;
+  seen.x = clamp((.5 - points[1].x) * 2.6, -1, 1);       // mirrored, like a selfie
+  seen.y = clamp((points[1].y - .55) * 2.6, -1, 1);
+  seen.smile = avg('mouthSmileLeft', 'mouthSmileRight');
+  seen.open = shapes.jawOpen || 0;
+  seen.brow = shapes.browInnerUp || 0;
+  seen.blinkL = smooth(.35, .6, shapes.eyeBlinkRight || 0);   // swapped to mirror you
+  seen.blinkR = smooth(.35, .6, shapes.eyeBlinkLeft || 0);
+  if (seen.smile > .6){
+    smilingSince ||= now;
+    if (now - smilingSince > 900 && now - lastCompliment > 30000 && state === 'standby'){
+      lastCompliment = now; mood('happy', 3500);
+      say('I love that smile!');
+    }
+  } else smilingSince = 0;
+}
+
+/* ---------- toggles ---------- */
+$('cambtn').onclick = () => $('cambtn').classList.contains('on') ? stopCamera() : startCamera();
+$('talkbtn').onclick = () => {
+  setTalk(!talkMode);
+  if (talkMode) listen(); else rec?.stop();
+};
+$('panelbtn').onclick = () => {
+  const on = document.body.classList.toggle('panels');
+  $('panelbtn').classList.toggle('on', on); $('panelbtn').setAttribute('aria-pressed', String(on));
+};
+const setReel = on => document.body.classList.toggle('reel', on);
+$('reelbtn').onclick = () => setReel(true);
+$('exitreel').onclick = () => setReel(false);
+addEventListener('keydown', e => {
+  if (e.key === 'Escape') setReel(false);
+  if (e.key === ' ' && document.body.classList.contains('reel')){ e.preventDefault(); listen(); }
+});
+
+/* ---------- boot ---------- */
+$('go').onclick = () => {
+  $('go').disabled = true;
+  audio();
+  synth?.speak(new SpeechSynthesisUtterance('')); // unlock speech on a user gesture
+  $('bootlog').textContent = 'ASSEMBLING HOLOGRAM…';
+  setTimeout(() => {
+    $('boot').classList.add('done');
+    born = lastActive = performance.now();
+    setTimeout(() => {
+      mood('happy', 3000);
+      say('Hi! I am VINAY AI. Turn on the camera so I can see you.');
+    }, reduced ? 0 : 1800);
+  }, reduced ? 0 : 600);
+};
+$('go').focus();
+</script>
+</body>
+</html>
