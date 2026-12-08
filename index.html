@@ -89,6 +89,19 @@ h1{background-image:linear-gradient(90deg,var(--c),var(--c2),#fff,var(--c))}
 @keyframes spin{to{transform:rotate(360deg)}}
 @media (max-width:620px){.tools{max-width:330px}#toast{font-size:70px}}
 @media (max-height:640px){.app{gap:4px;padding:8px}header{gap:4px}h1{font-size:18px}.tools{gap:4px;font-size:10px}.tools button{padding:3px 8px}.speech{height:62px}#reply{font-size:15px}#reply.long{font-size:13px}}
+#wow{position:fixed;inset:0;z-index:15;background:#02030e;display:none}
+#wow.open{display:block}
+#stage{position:absolute;inset:0;width:100%;height:100%}
+.wowtop,.wowbottom{position:absolute;left:0;right:0;display:flex;gap:8px;justify-content:center;flex-wrap:wrap;padding:0 10px;font-size:12px}
+.wowtop{top:13%}
+.wowbottom{bottom:max(18px,env(safe-area-inset-bottom));align-items:center}
+.wowtop button.on{background:linear-gradient(135deg,var(--c),var(--c2));color:#021018;font-weight:700}
+#recbtn{padding:11px 22px;font-size:14px;font-weight:700}
+#recbtn.live{background:#e0245e;border-color:#fff;animation:pulse 1s infinite}
+#savevideo{color:#04101a;background:var(--c);padding:8px 14px;border-radius:30px;font-weight:700;text-decoration:none}
+#savevideo[hidden]{display:none}
+#wowbtn{background:linear-gradient(90deg,#ff5ac8,#ffb02e,#35e6ff,#ff5ac8);background-size:300% 100%;color:#14041c;font-weight:800;border:0;animation:shine 3s linear infinite}
+#toast{z-index:16}
 @keyframes pulse{50%{opacity:.35}}
 @keyframes breathe{50%{transform:scale(1.08)}}
 @keyframes shine{to{background-position:300% 0}}
@@ -99,6 +112,19 @@ h1{background-image:linear-gradient(90deg,var(--c),var(--c2),#fff,var(--c))}
 <canvas id="sky" aria-hidden="true"></canvas>
 <canvas id="fx" aria-hidden="true"></canvas>
 <div id="toast" aria-hidden="true"></div>
+<div id="wow">
+  <canvas id="stage" role="img" aria-label="Camera effects"></canvas>
+  <div class="wowtop">
+    <button type="button" data-mode="clone">🪞 Clone me</button>
+    <button type="button" data-mode="magic">🖐️ Magic hands</button>
+    <button type="button" data-mode="scan">🦾 Hero scan</button>
+  </div>
+  <div class="wowbottom">
+    <button type="button" id="recbtn">🔴 Record</button>
+    <a id="savevideo" hidden>⬇ Save video</a>
+    <button type="button" id="wowclose">✕ Close</button>
+  </div>
+</div>
 
 <div id="boot">
   <button id="go" type="button">WAKE<br>VINAY AI</button>
@@ -111,6 +137,7 @@ h1{background-image:linear-gradient(90deg,var(--c),var(--c2),#fff,var(--c))}
     <h1>VINAY AI</h1>
     <div class="pill" id="state">standby</div>
     <div class="tools">
+      <button type="button" id="wowbtn">✨ WOW</button>
       <button type="button" id="cambtn" aria-pressed="false">📷 Camera</button>
       <button type="button" id="talkbtn" aria-pressed="false">🎙️ Always on</button>
       <button type="button" id="panelbtn" aria-pressed="false">📊 Panels</button>
@@ -313,12 +340,16 @@ function beep(){
     [0, .3, .6].forEach(t => {
       const o = a.createOscillator(), g = a.createGain();
       o.frequency.value = 880; g.gain.value = .12;
-      o.connect(g).connect(a.destination);
+      o.connect(g).connect(soundBus());
       o.start(a.currentTime + t); o.stop(a.currentTime + t + .18);
     });
   } catch {}
 }
-let ctxAudio = null;
+let ctxAudio = null, bus = null;
+function soundBus(){
+  if (!bus){ bus = audio().createGain(); bus.connect(audio().destination); }
+  return bus;
+}
 function audio(){ ctxAudio ||= new AudioContext(); ctxAudio.resume(); return ctxAudio; }
 
 /* ---------- live information ---------- */
@@ -400,6 +431,12 @@ function openUrl(url, message){
 const searchUrl = q => 'https://www.google.com/search?q=' + encodeURIComponent(q);
 
 const commands = [
+  [/^(wow|wow mode|magic|magic hands?|magic mode|superpowers?)$/, () => openWow('magic')],
+  [/^(clone me|clone mode|clone|copy me|mirror me)$/, () => openWow('clone')],
+  [/^(scan me|hero scan|scan|iron man( mode)?|hero mode)$/, () => openWow('scan')],
+  [/^(exit|close|go back|exit (wow|magic|clone|scan)( mode)?)$/, () => { closeWow(); say('Back to hologram mode.'); }],
+  [/^(record|start recording)$/, () => wowMode ? startRecording() : say('Say magic hands, clone me or scan me first.')],
+  [/^stop recording$/, () => { stopRecording(); say('Recording saved.'); }],
   [/^(?:(?:what(?:'s| is|s)|how(?:'s| is)|tell me|show me|check)\s+)?(?:the\s+)?(?:current\s+|today'?s\s+|tomorrow'?s\s+)?(?:weather|temperature)(?:\s+like)?(?:\s+(?:today|tomorrow|now|outside))?(?:\s+(?:in|at|for)\s+(?!the sun\b|the moon\b)(.+?))?(?:\s+(?:today|tomorrow|now|right now))?$/,
     (q, m, raw) => weather(m[1]?.trim(), /tomorrow/.test(q), raw)],
   [/^(?:who(?:'s| is| was)|tell me about|wikipedia|search wikipedia for)\s+(?!you\b|your\b)(.+)$/, (q, m, raw) => wiki(m[1].trim(), raw)],
@@ -434,7 +471,7 @@ const commands = [
   }],
   [/^(no|nope|never ?mind)$/, () => { pendingSearch = null; say('Very well.'); }],
   [/^(hi|hello|hey|good (morning|afternoon|evening))\b.{0,15}$/, () => say(`${greeting()} How may I help?`)],
-  [/^(help|commands|what can you do)$/, () => say('Ask me anything, or try: weather in Jammu · who is APJ Abdul Kalam · dance · gold theme · smile · wink · surprise me · look at me · reel mode · time · date · calculate 15% of 240 · set a timer for 2 minutes · cancel timer\nnote buy milk · show notes · clear notes · open youtube · search for Mars\njoke · status · mute · unmute')],
+  [/^(help|commands|what can you do)$/, () => say('Ask me anything, or try: magic hands · clone me · scan me · weather in Jammu · who is APJ Abdul Kalam · dance · gold theme · smile · wink · surprise me · look at me · reel mode · time · date · calculate 15% of 240 · set a timer for 2 minutes · cancel timer\nnote buy milk · show notes · clear notes · open youtube · search for Mars\njoke · status · mute · unmute')],
   [/^(who are you|what('s| is) your name)$/, () => say('I am VINAY AI, your hologram assistant. Ask me anything.')],
   [/^how are you( doing| today)?$/, () => say('I am feeling bright today, thank you for asking.')],
   [/^(thanks|thank you)\b/, () => say('Always a pleasure.')],
@@ -624,7 +661,7 @@ function toggleMic(on = !talkMode){
 /* ---------- controls ---------- */
 $('form').onsubmit = e => { e.preventDefault(); submit($('input').value); $('input').value = ''; };
 $('mic').onclick = () => toggleMic();
-for (const c of ['Dance','Surprise me','Smile','Wink','Joke','Who are you','Time','Help']){
+for (const c of ['Magic hands','Clone me','Scan me','Dance','Surprise me','Smile','Wink','Joke','Who are you','Time','Help']){
   const b = document.createElement('button');
   b.type = 'button'; b.textContent = c; b.onclick = () => submit(c);
   $('chips').append(b);
@@ -774,7 +811,7 @@ function sfx(kind){
       const o = a.createOscillator(), g = a.createGain(), at = a.currentTime + i * .07;
       o.type = 'triangle'; o.frequency.setValueAtTime(f, at);
       g.gain.setValueAtTime(.07, at); g.gain.exponentialRampToValueAtTime(.001, at + .18);
-      o.connect(g).connect(a.destination); o.start(at); o.stop(at + .2);
+      o.connect(g).connect(soundBus()); o.start(at); o.stop(at + .2);
     });
   } catch {}
 }
@@ -832,7 +869,7 @@ const BEAT = 60 / 118;
 function startDance(){
   stopDance();
   const a = audio(), out = a.createGain();
-  out.gain.value = muted ? 0 : .5; out.connect(a.destination);
+  out.gain.value = muted ? 0 : .5; out.connect(soundBus());
   const tone = (type, from, to, at, len, vol) => {
     const o = a.createOscillator(), g = a.createGain();
     o.type = type; o.frequency.setValueAtTime(from, at); o.frequency.exponentialRampToValueAtTime(to, at + len);
@@ -876,6 +913,7 @@ const ORBITS = [
 ];
 
 function frame(ms){
+  if (wowMode){ last = ms; return requestAnimationFrame(frame); }
   const dt = Math.min(50, ms - last); last = ms;
   const now = performance.now(), t = reduced ? 0 : ms / 1000;
   const name = dancing ? 'happy' : currentMood(now), m = MOODS[name];
@@ -1129,6 +1167,15 @@ const GESTURES = {
   Closed_Fist:['✊', null,                           () => setTheme(theme + 1)]
 };
 function onHands(result, now = performance.now()){
+  if (wowMode === 'magic'){                          // smooth the hands for drawing
+    hands = (result.landmarks || []).map((hand, n) => hand.map((p, i) => {
+      const old = hands[n]?.[i];
+      return old && Math.hypot(old.x - p.x, old.y - p.y) < .2 ? {x:lerp(old.x, p.x, .65), y:lerp(old.y, p.y, .65)} : {x:p.x, y:p.y};
+    }));
+    handsAt = performance.now();
+    return;
+  }
+  if (wowMode) return;
   const top = result.gestures?.[0]?.[0];
   const name = top && top.score > .6 && Object.hasOwn(GESTURES, top.categoryName) ? top.categoryName : '';
   if (name !== held){ held = name; heldFor = 0; }
@@ -1143,7 +1190,7 @@ function onHands(result, now = performance.now()){
 /* ---------- camera tracking ---------- */
 const MP = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
 const MODEL = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
-let landmarker = null, camStream = null, camRun = 0, lastGreet = -1e5, lastCompliment = -1e5, smilingSince = 0;
+let wowMode = null, links = null, landmarker = null, camStream = null, camRun = 0, lastGreet = -1e5, lastCompliment = -1e5, smilingSince = 0;
 
 async function loadLandmarker(){
   if (landmarker) return landmarker;
@@ -1153,6 +1200,9 @@ async function loadLandmarker(){
     baseOptions:{modelAssetPath:MODEL, delegate}, runningMode:'VIDEO', numFaces:1, outputFaceBlendshapes:true
   });
   landmarker = await make('GPU').catch(() => make('CPU'));
+  const F = FaceLandmarker;
+  links = {mesh:F.FACE_LANDMARKS_TESSELATION, features:[F.FACE_LANDMARKS_LIPS, F.FACE_LANDMARKS_LEFT_EYE, F.FACE_LANDMARKS_RIGHT_EYE,
+    F.FACE_LANDMARKS_LEFT_EYEBROW, F.FACE_LANDMARKS_RIGHT_EYEBROW, F.FACE_LANDMARKS_FACE_OVAL, F.FACE_LANDMARKS_LEFT_IRIS, F.FACE_LANDMARKS_RIGHT_IRIS]};
   return landmarker;
 }
 function stopCamera(){
@@ -1169,7 +1219,7 @@ async function startCamera(){
   $('cambtn').classList.add('on'); $('cambtn').setAttribute('aria-pressed', 'true');
   let step = 'camera';
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({video:{width:640, height:480, facingMode:'user'}});
+    const stream = await navigator.mediaDevices.getUserMedia({video:{width:{ideal:1280}, height:{ideal:720}, facingMode:'user'}});
     if (run !== camRun) return stream.getTracks().forEach(x => x.stop());
     camStream = stream; video.srcObject = stream;
     await video.play();
@@ -1193,14 +1243,14 @@ async function startCamera(){
     const now = performance.now();
     if (video.readyState >= 2 && video.currentTime !== frameTime){
       frameTime = video.currentTime;
-      try { onFace(landmarker.detectForVideo(video, now), now); }
+      try { if (wowMode !== 'magic') onFace(landmarker.detectForVideo(video, now), now); }
       catch (err){ console.warn(err); stopCamera(); say('Face tracking stopped unexpectedly.'); return; }
-      if (recognizer && ticks++ % 2 === 0){
+      if (recognizer && (wowMode === 'magic' || ticks++ % 2 === 0)){
         try { onHands(recognizer.recognizeForVideo(video, now), now); }
         catch (err){ console.warn('Hand gestures stopped:', err); recognizer = null; }
       }
     }
-    setTimeout(track, 50);
+    setTimeout(track, wowMode ? 30 : 50);
   };
   track();
 }
@@ -1211,12 +1261,12 @@ function onFace(result, now){
   const avg = (a, b) => ((shapes[a] || 0) + (shapes[b] || 0)) / 2;
   if (!seen.face && now - seen.lastSeen > 5000 || !seen.since){
     seen.since = now;
-    if (state === 'standby' && now - lastGreet > 20000){
+    if (!wowMode && state === 'standby' && now - lastGreet > 20000){
       lastGreet = now; mood('happy');
       say('Oh, hi there! Show me a peace sign or a thumbs up.');
     }
   }
-  seen.face = true; seen.lastSeen = lastActive = now;
+  seen.face = true; seen.points = points; seen.lastSeen = lastActive = now;
   seen.x = clamp((.5 - points[1].x) * 2.6, -1, 1);       // mirrored, like a selfie
   seen.y = clamp((points[1].y - .55) * 2.6, -1, 1);
   seen.smile = avg('mouthSmileLeft', 'mouthSmileRight');
@@ -1226,7 +1276,7 @@ function onFace(result, now){
   seen.blinkR = smooth(.35, .6, shapes.eyeBlinkLeft || 0);
   if (seen.smile > .6){
     smilingSince ||= now;
-    if (now - smilingSince > 900 && now - lastCompliment > 30000 && state === 'standby'){
+    if (!wowMode && now - smilingSince > 900 && now - lastCompliment > 30000 && state === 'standby'){
       lastCompliment = now; mood('happy', 3500);
       say('I love that smile!');
     }
@@ -1254,6 +1304,371 @@ addEventListener('keydown', e => {
   if (e.key === ' ' && document.body.classList.contains('reel')){ e.preventDefault(); toggleMic(); }
 });
 
+/* ---------- WOW modes ---------- */
+const stage = $('stage'), g = stage.getContext('2d');
+const MODE_LINES = {
+  clone:'Clone mode. Move your face, and I will copy you.',
+  magic:'Magic hands. Show me your hands.',
+  scan:'Hero scan. Hold still and look at me.'
+};
+const HERO = ['The Reel Master','Captain Sunshine','The Code Wizard','Thunder Heart','The Midnight Ninja','Commander Cool','The Dream Builder','Rocket Brain','The Storm Rider','Agent Awesome'];
+const BONES = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+let hands = [], handsAt = 0, sparks = [], strokes = [], pinching = [false, false], fistFor = 0, charge = 0, lastZap = 0;
+let lockSince = 0, lostSince = 0, hero = '', cloneAt = 0, view = null, cameraWasOn = false, wowLoop = 0;
+
+function openWow(mode){
+  const first = !wowMode;
+  if (first) cameraWasOn = !!camStream;
+  wowMode = mode;
+  stopDance();
+  $('wow').classList.add('open');
+  for (const b of document.querySelectorAll('[data-mode]')) b.classList.toggle('on', b.dataset.mode === mode);
+  sparks = []; strokes = []; hands = []; lockSince = 0; hero = ''; charge = 0; view = null;
+  cloneAt = performance.now();
+  if (!camStream) startCamera();
+  say(MODE_LINES[mode]); sfx('wake');
+  if (first) wowLoop = requestAnimationFrame(drawWow);
+}
+function closeWow(){
+  if (!wowMode) return;
+  stopRecording();
+  wowMode = null;
+  cancelAnimationFrame(wowLoop);
+  $('wow').classList.remove('open');
+  if (!cameraWasOn) stopCamera();
+}
+
+function spark(x, y, color, speed, size, lift = 0){
+  if (sparks.length > (lite ? 220 : 450)) return;
+  const a = Math.random() * Math.PI * 2, v = Math.random() * speed;
+  sparks.push({x, y, vx:Math.cos(a) * v, vy:Math.sin(a) * v - lift, color, size:size * (.4 + Math.random()), life:1});
+}
+function drawSparks(){
+  for (let i = sparks.length - 1; i >= 0; i--){
+    const p = sparks[i];
+    p.x += p.vx; p.y += p.vy; p.vy -= .04; p.life -= .035;
+    if (p.life <= 0){ sparks.splice(i, 1); continue; }
+    g.globalAlpha = p.life; g.fillStyle = p.color;
+    g.beginPath(); g.arc(p.x, p.y, p.size * p.life + .5, 0, 7); g.fill();
+  }
+  g.globalAlpha = 1;
+}
+function glowDot(x, y, r, color){
+  const grad = g.createRadialGradient(x, y, 0, x, y, r);
+  grad.addColorStop(0, '#fff'); grad.addColorStop(.3, color); grad.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = grad; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+}
+function bolt(a, b, color, jitter){
+  g.beginPath(); g.moveTo(a[0], a[1]);
+  for (let i = 1; i < 9; i++){
+    const k = i / 9;
+    g.lineTo(lerp(a[0], b[0], k) + (Math.random() - .5) * jitter, lerp(a[1], b[1], k) + (Math.random() - .5) * jitter);
+  }
+  g.lineTo(b[0], b[1]);
+  g.strokeStyle = color; g.lineWidth = 2.5; g.stroke();
+}
+const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+
+// camera picture fills the screen, mirrored like a selfie
+function camera(W, H, shade){
+  const v = $('cam');
+  if (!v.videoWidth || !camStream) return null;
+  const k = Math.max(W / v.videoWidth, H / v.videoHeight), vw = v.videoWidth * k, vh = v.videoHeight * k;
+  const ox = (W - vw) / 2, oy = (H - vh) / 2;
+  if (shade != null){
+    g.save(); g.translate(W, 0); g.scale(-1, 1); g.drawImage(v, ox, oy, vw, vh); g.restore();
+    g.fillStyle = `rgba(2,4,18,${shade})`; g.fillRect(0, 0, W, H);
+  }
+  return p => [ox + (1 - p.x) * vw, oy + p.y * vh];
+}
+function path(points, links){
+  g.beginPath();
+  for (const {start, end} of links){ g.moveTo(points[start][0], points[start][1]); g.lineTo(points[end][0], points[end][1]); }
+  g.stroke();
+}
+function notice(W, H, text){
+  g.fillStyle = '#fff'; g.textAlign = 'center'; g.font = `700 ${Math.round(Math.min(W, H) * .04)}px system-ui`;
+  g.fillText(text, W / 2, H / 2);
+}
+
+function drawClone(W, H, now, c1, c2){
+  g.fillStyle = 'rgba(2,3,14,.45)'; g.fillRect(0, 0, W, H);          // leaves a motion trail
+  const v = $('cam');
+  if (!seen.face || !seen.points || !v.videoWidth) return notice(W, H, camStream ? 'Show me your face' : 'Starting camera…');
+  const raw = seen.points.map(p => [(1 - p.x) * v.videoWidth, p.y * v.videoHeight, p.z * v.videoWidth]);
+  let left = 1e9, right = -1e9, top = 1e9, bottom = -1e9;
+  for (const [x, y] of raw){ left = Math.min(left, x); right = Math.max(right, x); top = Math.min(top, y); bottom = Math.max(bottom, y); }
+  const target = {x:(left + right) / 2, y:(top + bottom) / 2, k:Math.min(W * .72 / (right - left), H * .56 / (bottom - top))};
+  view ||= target;
+  for (const key of ['x','y','k']) view[key] = lerp(view[key], target[key], .2);
+  const t = now / 1000, build = reduced ? 1 : smooth(0, 1, (now - cloneAt) / 1600);
+  const points = raw.map(([x, y, z], i) => {
+    const px = W / 2 + (x - view.x) * view.k, py = H * .46 + (y - view.y) * view.k;
+    return [lerp(W / 2 + Math.sin(i * 12.9) * W, px, build), lerp(H / 2 + Math.cos(i * 7.7) * H, py, build), z];
+  });
+  g.globalCompositeOperation = 'lighter';
+  const grad = g.createLinearGradient(0, H * .15, W, H * .8);
+  grad.addColorStop(0, c1); grad.addColorStop(1, c2);
+  g.strokeStyle = grad; g.fillStyle = grad;
+  if (links){
+    g.globalAlpha = .28; g.lineWidth = 1; path(points, links.mesh);
+    g.globalAlpha = 1; g.lineWidth = Math.max(2, W / 300); g.shadowColor = c1; g.shadowBlur = 14;
+    for (const set of links.features) path(points, set);
+    g.shadowBlur = 0;
+  }
+  const sweep = (t * .5 % 1) * H;
+  for (const [x, y, z] of points){
+    const near = Math.max(0, 1 - Math.abs(y - sweep) / 40), r = clamp(2 - z * view.k / 90, .8, 3) + near * 2.5;
+    g.globalAlpha = .65 + near * .35;
+    g.fillRect(x - r / 2, y - r / 2, r, r);
+  }
+  g.globalAlpha = 1;
+  for (const eye of [468, 473]) if (points[eye]) glowDot(points[eye][0], points[eye][1], W * .035, c1);
+  const R = Math.min(W * .44, H * .34);
+  for (let i = 0; i < 3; i++){
+    g.beginPath(); g.ellipse(W / 2, H * .46, R * (1 + i * .1), R * (.32 + i * .05), Math.sin(t * .4 + i) * .5, t * (i + 1) * .7, t * (i + 1) * .7 + 2.2);
+    g.strokeStyle = i % 2 ? c2 : c1; g.lineWidth = 2; g.stroke();
+  }
+  g.globalCompositeOperation = 'source-over';
+}
+
+function drawMagic(W, H, now, c1, c2){
+  const map = camera(W, H, .38);
+  if (!map) return notice(W, H, 'Starting camera…');
+  g.globalCompositeOperation = 'lighter';
+  const live = now - handsAt < 350 ? hands.slice(0, 2).map(h => h.map(map)) : [];
+  const fire = ['#ff5a1f','#ffb02e','#ffe66d', c1, c2];
+  const palms = [];
+  let fists = 0;
+  live.forEach((p, n) => {
+    const palm = [0,5,9,13,17].reduce((s, i) => [s[0] + p[i][0] / 5, s[1] + p[i][1] / 5], [0, 0]);
+    const size = Math.max(20, dist(p[0], p[9]));
+    const out = [8,12,16,20].filter(i => dist(p[i], p[0]) > dist(p[i - 2], p[0]) * 1.15).length;
+    const fist = out === 0 && [8,12,16,20].every(i => dist(p[i], palm) < size * .75);
+    const pinch = !fist && dist(p[4], p[8]) < size * .32;
+    palms.push({at:palm, size, open:out === 4 && !pinch});
+    if (fist) fists++;
+    g.strokeStyle = n ? c2 : c1; g.lineWidth = 3; g.shadowColor = g.strokeStyle; g.shadowBlur = 16;
+    g.beginPath();
+    for (const [a, b] of BONES){ g.moveTo(...p[a]); g.lineTo(...p[b]); }
+    g.stroke(); g.shadowBlur = 0;
+    if (pinch){
+      const tip = [(p[4][0] + p[8][0]) / 2, (p[4][1] + p[8][1]) / 2];
+      if (!pinching[n]) strokes.push({color:fire[(strokes.length + 1) % fire.length], points:[]});
+      pinching[n] = strokes.at(-1);
+      pinching[n].points?.push(tip);
+      glowDot(tip[0], tip[1], size * .35, c1);
+    } else {
+      pinching[n] = false;
+      if (!fist) for (const i of [4,8,12,16,20]){
+        glowDot(p[i][0], p[i][1], size * .16, fire[i / 4 % fire.length | 0]);
+        for (let k = 0; k < 2; k++) spark(p[i][0], p[i][1], fire[(Math.random() * 3) | 0], 1.6, size * .06, 1.6);
+      }
+    }
+  });
+  // air writing
+  let total = 0;
+  for (const s of strokes) total += s.points.length;
+  while (total > 900 && strokes.length > 1) total -= strokes.shift().points.length;
+  g.lineCap = g.lineJoin = 'round';
+  for (const s of strokes){
+    if (s.points.length < 2) continue;
+    g.beginPath(); s.points.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y));
+    g.shadowColor = s.color; g.shadowBlur = 18; g.strokeStyle = s.color; g.lineWidth = 9; g.stroke();
+    g.shadowBlur = 0; g.strokeStyle = '#fff'; g.lineWidth = 3; g.stroke();
+  }
+  fistFor = fists ? fistFor + 1 : 0;
+  if (fistFor === 12 && strokes.length){ strokes = []; sfx('theme'); }
+
+  if (palms.length === 2 && !fists){                                   // energy ball
+    const [a, b] = palms, mid = [(a.at[0] + b.at[0]) / 2, (a.at[1] + b.at[1]) / 2];
+    const r = clamp(dist(a.at, b.at) * .22, 18, Math.min(W, H) * .28);
+    glowDot(mid[0], mid[1], r * (1.5 + Math.random() * .2), c1);
+    for (let i = 0; i < 3; i++){ bolt(a.at, mid, i ? c2 : '#fff', r * .6); bolt(b.at, mid, i ? c1 : '#fff', r * .6); }
+    for (let i = 0; i < 6; i++) spark(mid[0], mid[1], i % 2 ? c1 : c2, 6, r * .08);
+    if (now - lastZap > 450){ lastZap = now; sfx('poke'); }
+  } else for (const h of palms.filter(x => x.open)){                  // power beam
+    const pulse = now / 90 % 1;
+    glowDot(h.at[0], h.at[1], h.size * (1.3 + Math.random() * .25), c1);
+    for (let i = 0; i < 4; i++){
+      const k = (pulse + i) / 4;
+      g.beginPath(); g.arc(h.at[0], h.at[1], h.size * (.4 + k * 2.4), 0, 7);
+      g.strokeStyle = i % 2 ? c2 : '#fff'; g.globalAlpha = 1 - k; g.lineWidth = 6 * (1 - k) + 1; g.stroke();
+    }
+    g.globalAlpha = 1;
+    for (let i = 0; i < 8; i++) spark(h.at[0], h.at[1], i % 2 ? c1 : '#fff', 11, h.size * .05);
+    if (now - lastZap > 600){ lastZap = now; sfx('gesture'); }
+  }
+  drawSparks();
+  g.globalCompositeOperation = 'source-over';
+  if (!live.length && !strokes.length) notice(W, H, recognizer ? 'Show me your hands' : 'Loading hand magic…');
+}
+
+function drawScan(W, H, now, c1, c2){
+  const map = camera(W, H, .42);
+  if (!map) return notice(W, H, 'Starting camera…');
+  const t = now / 1000, unit = Math.min(W, H);
+  if (!seen.face || !seen.points){
+    lostSince ||= now;
+    if (now - lostSince > 1500){ lockSince = 0; hero = ''; }
+    return notice(W, H, 'Searching for a hero…');
+  }
+  lostSince = 0; lockSince ||= now;
+  const points = seen.points.map(map);
+  let left = 1e9, right = -1e9, top = 1e9, bottom = -1e9;
+  for (const [x, y] of points){ left = Math.min(left, x); right = Math.max(right, x); top = Math.min(top, y); bottom = Math.max(bottom, y); }
+  const cx0 = (left + right) / 2, cy0 = (top + bottom) / 2, R = Math.max(right - left, bottom - top) * .68;
+  const progress = clamp((now - lockSince) / 3200, 0, 1);
+  g.globalCompositeOperation = 'lighter';
+  if (links){
+    g.lineWidth = 1; g.strokeStyle = c1; g.globalAlpha = .18 + (1 - progress) * .2; path(points, links.mesh);
+    g.globalAlpha = .9; g.strokeStyle = hero ? c2 : c1; g.lineWidth = 2; for (const set of links.features) path(points, set);
+    g.globalAlpha = 1;
+  }
+  g.strokeStyle = c1; g.shadowColor = c1; g.shadowBlur = 14;
+  [[R, 3, .9, 1.9], [R * 1.14, 1.5, -.5, 4.2], [R * 1.26, 6, .3, .7]].forEach(([r, width, speed, len]) => {
+    for (const from of [t * speed * 2, t * speed * 2 + Math.PI]){
+      g.beginPath(); g.arc(cx0, cy0, r, from, from + len / 2); g.lineWidth = width; g.stroke();
+    }
+  });
+  const arm = (right - left) * .18;
+  for (const [x, y, dx, dy] of [[left, top, 1, 1], [right, top, -1, 1], [left, bottom, 1, -1], [right, bottom, -1, -1]]){
+    g.beginPath(); g.moveTo(x + dx * arm, y); g.lineTo(x, y); g.lineTo(x, y + dy * arm); g.lineWidth = 3; g.stroke();
+  }
+  g.shadowBlur = 0;
+  const sy = top + (Math.sin(t * 2.4) * .5 + .5) * (bottom - top);
+  const beam = g.createLinearGradient(0, sy - 30, 0, sy);
+  beam.addColorStop(0, 'rgba(0,0,0,0)'); beam.addColorStop(1, c1);
+  g.fillStyle = beam; g.fillRect(left, sy - 30, right - left, 30);
+  for (const eye of [468, 473]) if (points[eye]){
+    const [x, y] = points[eye];
+    g.beginPath(); g.arc(x, y, unit * .026, t * 4, t * 4 + 4.5); g.strokeStyle = c2; g.lineWidth = 2; g.stroke();
+    glowDot(x, y, unit * .018, c1);
+  }
+
+  // live meters
+  const font = Math.max(11, unit * .028), barW = unit * .26;
+  const meter = (label, value, row) => {
+    const x = unit * .04, y = H * .27 + row * font * 2.8;
+    g.font = `700 ${font}px ui-monospace, monospace`; g.textAlign = 'left';
+    g.fillStyle = '#fff'; g.fillText(`${label} ${Math.round(value * 100)}%`, x, y);
+    g.fillStyle = 'rgba(255,255,255,.2)'; g.fillRect(x, y + 6, barW, 7);
+    g.fillStyle = value > .8 ? c2 : c1; g.fillRect(x, y + 6, barW * clamp(value, 0, 1), 7);
+  };
+  charge = clamp(charge + (seen.open > .35 ? .016 : -.006), 0, 1);
+  meter('SMILE', clamp(seen.smile * 1.2, 0, 1), 0);
+  meter('POWER', charge, 1);
+  meter('SCAN', progress, 2);
+  if (charge > 0 && seen.open > .35){
+    const mouth = [(points[13][0] + points[14][0]) / 2, (points[13][1] + points[14][1]) / 2];
+    glowDot(mouth[0], mouth[1], unit * (.04 + charge * .1), c2);
+    for (let i = 0; i < 4; i++) spark(mouth[0], mouth[1], i % 2 ? c1 : c2, 4 + charge * 8, unit * .008);
+    if (charge === 1){
+      charge = 0; sfx('wake');
+      for (let i = 0; i < 160; i++) spark(mouth[0], mouth[1], i % 2 ? c1 : '#fff', 18, unit * .012);
+      say('Full power unleashed!');
+    }
+  }
+  drawSparks();
+  g.globalCompositeOperation = 'source-over';
+  if (progress === 1 && !hero){
+    hero = HERO[Math.random() * HERO.length | 0];
+    sfx('gesture');
+    say(`Scan complete. You are ${hero}!`);
+  }
+  g.textAlign = 'center'; g.fillStyle = hero ? c2 : '#fff'; g.font = `800 ${Math.round(unit * .05)}px system-ui`;
+  g.shadowColor = '#000'; g.shadowBlur = 12;
+  g.fillText(hero ? hero.toUpperCase() : 'LOCKING ON…', W / 2, H * .215);
+  g.shadowBlur = 0;
+}
+
+// title and captions are drawn on the canvas so they appear in the recording
+function drawTitle(W, H, c1, c2){
+  const unit = Math.min(W, H);
+  g.textAlign = 'center';
+  const grad = g.createLinearGradient(W * .3, 0, W * .7, 0);
+  grad.addColorStop(0, c1); grad.addColorStop(1, c2);
+  g.fillStyle = grad; g.font = `800 ${Math.round(unit * .06)}px system-ui`;
+  g.shadowColor = '#000'; g.shadowBlur = 10;
+  g.fillText('V I N A Y   A I', W / 2, H * .1);
+  if (state === 'speaking' || state === 'listening'){
+    const text = state === 'speaking' ? [...$('reply').querySelectorAll('span.lit')].map(s => s.textContent).join(' ') : $('you').textContent;
+    g.font = `800 ${Math.round(unit * .045)}px system-ui`; g.fillStyle = '#fff';
+    const lines = [''];
+    for (const word of text.split(' ')){
+      const next = lines.at(-1) ? lines.at(-1) + ' ' + word : word;
+      if (g.measureText(next).width > W * .9 && lines.at(-1)) lines.push(word); else lines[lines.length - 1] = next;
+    }
+    lines.slice(-3).forEach((line, i, all) => g.fillText(line, W / 2, H * .83 - (all.length - 1 - i) * unit * .062));
+  }
+  g.shadowBlur = 0;
+}
+
+function drawWow(now){
+  if (!wowMode) return;
+  const d = Math.min(devicePixelRatio || 1, 1.5), W = Math.round(stage.clientWidth * d / 2) * 2, H = Math.round(stage.clientHeight * d / 2) * 2;
+  if (stage.width !== W || stage.height !== H){ stage.width = W; stage.height = H; }
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
+  const c1 = `rgb(${THEMES[theme].a})`, c2 = `rgb(${THEMES[theme].b})`;
+  if (state === 'speaking') wordPulse *= .93;
+  try { ({clone:drawClone, magic:drawMagic, scan:drawScan})[wowMode](W, H, now, c1, c2); }
+  catch (err){ console.warn('WOW drawing failed:', err); }
+  drawTitle(W, H, c1, c2);
+  wowLoop = requestAnimationFrame(drawWow);
+}
+
+/* ---------- record a reel ---------- */
+let recorder = null, recordMic = null, recordTimer = 0, recording = false, videoUrl = '';
+async function startRecording(){
+  if (recording || !wowMode) return;
+  if (!window.MediaRecorder || !stage.captureStream) return say('This browser cannot record. Please use your screen recorder.');
+  recording = true;
+  if (matchMedia('(pointer:coarse)').matches) dropMic();     // phones cannot share the microphone
+  const a = audio(), mix = a.createMediaStreamDestination(), bus = soundBus();
+  bus.connect(mix);
+  try {
+    recordMic = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true, noiseSuppression:true}});
+    a.createMediaStreamSource(recordMic).connect(mix);
+  } catch (err){ console.warn('Recording without microphone:', err); }
+  if (!recording || !wowMode){ recordMic?.getTracks().forEach(x => x.stop()); recording = false; return; }
+  const stream = stage.captureStream(30);
+  stream.addTrack(mix.stream.getAudioTracks()[0]);
+  const type = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm'].find(x => MediaRecorder.isTypeSupported(x));
+  const chunks = [];
+  try { recorder = new MediaRecorder(stream, type ? {mimeType:type, videoBitsPerSecond:6e6} : {}); }
+  catch (err){ console.warn(err); stopRecording(); return say('Recording failed to start. Please use your screen recorder.'); }
+  recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+  recorder.onstop = () => {
+    bus.disconnect(mix);
+    stream.getTracks().forEach(x => x.stop());
+    const kind = recorder.mimeType || type || 'video/webm';
+    URL.revokeObjectURL(videoUrl);
+    videoUrl = URL.createObjectURL(new Blob(chunks, {type:kind}));
+    const link = $('savevideo');
+    link.href = videoUrl; link.download = 'vinay-ai-reel.' + (kind.includes('mp4') ? 'mp4' : 'webm');
+    link.hidden = false; link.click();
+    recorder = null;
+  };
+  recorder.start(500);
+  $('savevideo').hidden = true;
+  $('recbtn').textContent = '⏹ Stop'; $('recbtn').classList.add('live');
+  recordTimer = setTimeout(stopRecording, 60000);
+}
+function stopRecording(){
+  clearTimeout(recordTimer);
+  recording = false;
+  recordMic?.getTracks().forEach(x => x.stop()); recordMic = null;
+  if (recorder?.state === 'recording') recorder.stop();
+  $('recbtn').textContent = '🔴 Record'; $('recbtn').classList.remove('live');
+}
+
+$('wowbtn').onclick = () => openWow('magic');
+$('wowclose').onclick = closeWow;
+$('recbtn').onclick = () => recording ? stopRecording() : startRecording();
+for (const b of document.querySelectorAll('[data-mode]')) b.onclick = () => openWow(b.dataset.mode);
+addEventListener('keydown', e => { if (e.key === 'Escape') closeWow(); });
+
 /* ---------- boot ---------- */
 $('go').onclick = () => {
   $('go').disabled = true;
@@ -1268,7 +1683,7 @@ $('go').onclick = () => {
     setTimeout(() => { shock(); glitch(250); burst('spark', 100); }, reduced ? 0 : 2300);
     setTimeout(() => {
       mood('happy', 3000);
-      say(talkMode ? 'Hi! I am VINAY AI. I am listening, so just talk to me.' : 'Hi! I am VINAY AI. Type to me, or tap the mic.');
+      say(talkMode ? 'Hi! I am VINAY AI. Tap WOW, or just say magic hands.' : 'Hi! I am VINAY AI. Tap the WOW button for superpowers.');
     }, reduced ? 0 : 1800);
   }, reduced ? 0 : 600);
 };
