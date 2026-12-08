@@ -103,7 +103,7 @@ h1{background-image:linear-gradient(90deg,var(--c),var(--c2),#fff,var(--c))}
 <div id="boot">
   <button id="go" type="button">WAKE<br>VINAY AI</button>
   <div id="bootlog" aria-live="polite"></div>
-  <p class="privacy">Questions you ask are sent to an AI service on Cloudflare. <b>The microphone stays on after you wake me</b> (tap 🎤 to stop), and Chrome sends its audio to Google for transcription. Camera video stays on your device. AI answers can be wrong.</p>
+  <p class="privacy">Questions you ask are sent to an AI service on Cloudflare. <b>The microphone stays on after you wake me</b> (tap 🎤 to stop), and Chrome sends its audio to Google for transcription. Camera video stays on your device. Weather cities go to Open-Meteo and “who is” topics to Wikipedia. AI answers can be wrong. Weather data by Open-Meteo.com.</p>
 </div>
 
 <div class="app">
@@ -321,6 +321,67 @@ function beep(){
 let ctxAudio = null;
 function audio(){ ctxAudio ||= new AudioContext(); ctxAudio.resume(); return ctxAudio; }
 
+/* ---------- live information ---------- */
+const SKY = {0:'clear sky',1:'mostly clear',2:'partly cloudy',3:'overcast',45:'fog',48:'freezing fog',51:'light drizzle',53:'drizzle',55:'heavy drizzle',56:'freezing drizzle',57:'freezing drizzle',61:'light rain',63:'rain',65:'heavy rain',66:'freezing rain',67:'freezing rain',71:'light snow',73:'snow',75:'heavy snow',77:'snow grains',80:'light showers',81:'showers',82:'heavy showers',85:'snow showers',86:'heavy snow showers',95:'a thunderstorm',96:'a thunderstorm with hail',99:'a thunderstorm with heavy hail'};
+let awaitingCity = false;
+const getJson = async url => {
+  const res = await fetch(url, {signal:AbortSignal.timeout(10000)});
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  return res.json();
+};
+function remember(question, answer){
+  chat = [...chat, {role:'user', content:question}, {role:'assistant', content:answer}].slice(-6);
+}
+async function weather(city, tomorrow, question){
+  city ||= store.get('vinay-city', '');
+  if (!city){ awaitingCity = true; return say('Which city should I check?'); }
+  const run = ++aiRun;
+  setState('thinking');
+  try {
+    const place = (await getJson('https://geocoding-api.open-meteo.com/v1/search?count=1&language=en&name=' + encodeURIComponent(city))).results?.[0];
+    if (run !== aiRun) return;
+    if (!place) return askAI(question);
+    const w = await getJson(`https://api.open-meteo.com/v1/forecast?latitude=${place.latitude}&longitude=${place.longitude}` +
+      '&current=temperature_2m,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&forecast_days=2&timezone=auto');
+    if (run !== aiRun) return;
+    store.set('vinay-city', place.name);
+    const d = tomorrow ? 1 : 0, day = w.daily;
+    const range = `high ${Math.round(day.temperature_2m_max[d])}, low ${Math.round(day.temperature_2m_min[d])} degrees` +
+      (day.precipitation_probability_max[d] == null ? '' : `, ${day.precipitation_probability_max[d]} percent chance of rain`);
+    const where = place.country ? `${place.name}, ${place.country}` : place.name;
+    const answer = tomorrow
+      ? `Tomorrow in ${where}: ${SKY[day.weather_code[1]] || 'mixed weather'}, ${range}.`
+      : `In ${where} it is ${Math.round(w.current.temperature_2m)} degrees Celsius, ${SKY[w.current.weather_code] || 'mixed weather'}, wind ${Math.round(w.current.wind_speed_10m)} kilometres per hour. Today: ${range}.`;
+    remember(question, answer);
+    say(answer);
+  } catch (err){
+    console.warn('Weather failed:', err);
+    if (run === aiRun) say('I could not reach the weather service. Please try again in a moment.');
+  }
+}
+async function wiki(term, question){
+  if (/^(you|your|yourself|vinay|me|my)\b/.test(term)) return askAI(question);
+  const run = ++aiRun;
+  setState('thinking');
+  try {
+    const data = await getJson('https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrlimit=1&prop=extracts%7Cpageprops&exintro=1&explaintext=1&exsentences=3&gsrsearch=' + encodeURIComponent(term));
+    if (run !== aiRun) return;
+    const page = Object.values(data.query?.pages || {})[0];
+    const plain = text => text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
+    const found = page ? plain(page.title + ' ' + (page.extract || '')) : '';
+    const words = plain(term).split(/[^\p{L}\p{N}]+/u).filter(x => x.length > 2 && !['the','and','who','for'].includes(x));
+    // a weak match is worse than no match
+    if (!page?.extract || page.pageprops?.disambiguation !== undefined || !words.every(x => found.includes(x) || found.replace(/[^\p{L}\p{N}]/gu, '').includes(x))) return askAI(question);
+    let answer = page.extract.replace(/\s*\([^()]*(\([^()]*\))?[^()]*\)/g, '').replace(/\s+/g, ' ').trim();
+    if (answer.length > 420) answer = answer.slice(0, answer.lastIndexOf(' ', 420)) + '…';
+    remember(question, answer);
+    say('From Wikipedia: ' + answer, 'https://en.wikipedia.org/?curid=' + page.pageid);
+  } catch (err){
+    console.warn('Wikipedia failed:', err);
+    if (run === aiRun) askAI(question);
+  }
+}
+
 /* ---------- commands ---------- */
 const SITES = {youtube:'youtube.com', instagram:'instagram.com', google:'google.com', github:'github.com', gmail:'mail.google.com', wikipedia:'wikipedia.org', reddit:'reddit.com', maps:'maps.google.com', 'stack overflow':'stackoverflow.com', whatsapp:'web.whatsapp.com'};
 const JOKES = [
@@ -339,6 +400,9 @@ function openUrl(url, message){
 const searchUrl = q => 'https://www.google.com/search?q=' + encodeURIComponent(q);
 
 const commands = [
+  [/^(?:(?:what(?:'s| is|s)|how(?:'s| is)|tell me|show me|check)\s+)?(?:the\s+)?(?:current\s+|today'?s\s+|tomorrow'?s\s+)?(?:weather|temperature)(?:\s+like)?(?:\s+(?:today|tomorrow|now|outside))?(?:\s+(?:in|at|for)\s+(?!the sun\b|the moon\b)(.+?))?(?:\s+(?:today|tomorrow|now|right now))?$/,
+    (q, m, raw) => weather(m[1]?.trim(), /tomorrow/.test(q), raw)],
+  [/^(?:who(?:'s| is| was)|tell me about|wikipedia|search wikipedia for)\s+(?!you\b|your\b)(.+)$/, (q, m, raw) => wiki(m[1].trim(), raw)],
   [/^(dance|dance mode|let'?s dance|party( mode| time)?)$/, () => {
     say('Party time! Watch this.');
     startDance();
@@ -370,7 +434,7 @@ const commands = [
   }],
   [/^(no|nope|never ?mind)$/, () => { pendingSearch = null; say('Very well.'); }],
   [/^(hi|hello|hey|good (morning|afternoon|evening))\b.{0,15}$/, () => say(`${greeting()} How may I help?`)],
-  [/^(help|commands|what can you do)$/, () => say('Ask me anything, or try: dance · gold theme · smile · wink · surprise me · look at me · reel mode · time · date · calculate 15% of 240 · set a timer for 2 minutes · cancel timer\nnote buy milk · show notes · clear notes · open youtube · search for Mars\njoke · status · mute · unmute')],
+  [/^(help|commands|what can you do)$/, () => say('Ask me anything, or try: weather in Jammu · who is APJ Abdul Kalam · dance · gold theme · smile · wink · surprise me · look at me · reel mode · time · date · calculate 15% of 240 · set a timer for 2 minutes · cancel timer\nnote buy milk · show notes · clear notes · open youtube · search for Mars\njoke · status · mute · unmute')],
   [/^(who are you|what('s| is) your name)$/, () => say('I am VINAY AI, your hologram assistant. Ask me anything.')],
   [/^how are you( doing| today)?$/, () => say('I am feeling bright today, thank you for asking.')],
   [/^(thanks|thank you)\b/, () => say('Always a pleasure.')],
@@ -421,6 +485,10 @@ function respond(raw){
   const q = raw.toLowerCase().replace(/^(hey |hi |ok |okay )?vinay\b( ai\b)?[,\s]*/, '').replace(/^please\s+/, '').replace(/[?!.\s]+$/, '').trim();
   const clean = raw.replace(/^(hey |hi |ok |okay )?vinay\b( ai\b)?[,\s]*/i, '').replace(/^please\s+/i, '').trim();
   if (!q) { mood('listening'); return say('Yes? I am listening.'); }
+  if (awaitingCity){
+    awaitingCity = false;
+    if (q.split(' ').length <= 4 && !commands.some(([re]) => re.test(q))) return weather(q.replace(/^(in|at) /, ''), false, clean);
+  }
 
   const e = toExpression(q);
   if (/\d/.test(e) && /^[\d\s.+\-*\/^()%]+$/.test(e) && /[+\-*\/^%]/.test(e)){
